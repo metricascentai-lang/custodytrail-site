@@ -313,7 +313,7 @@ function onClick(e) {
   if (a === "ltype") { S.labelType = t.dataset.v; return render(); }
   if (a === "queue") { S.f = { q: "", status: "mine", stage: "all", type: "all" }; S.page = 0; return go("registry"); }
   if (a === "menu") { const m = $("#umenu"); if (m) { m.hidden = !m.hidden; t.setAttribute("aria-expanded", String(!m.hidden)); } return; }
-  if (a === "signout") { S.me = null; resetSession(); render(); }
+  if (a === "signout") { S.me = null; try { sessionStorage.removeItem("ils-signed-in"); } catch (e) {} resetSession(); render(); }
   else if (a === "register") openRegister();
   else if (a === "regback") { const rt = route(); const to = rt.id ? "id-" + rt.id : S.regFrom && S.regFrom !== "register" ? S.regFrom : "registry"; go(to); }
   else if (a === "step") openStep(S.specimens.get(t.dataset.id));
@@ -769,7 +769,9 @@ async function boot() {
   }, e => { S.loaded = true; clearTimeout(slowTimer); toast("Could not load records (" + (e && e.code) + "). Reopen the page to retry.", true); render(); });
   S.store.onFields((fields, history) => { S.fields = Array.isArray(fields) && fields.length ? mergeFields(fields) : DEFAULT_FIELDS; S.fieldsHistory = Array.isArray(history) ? history : []; render(); });
   startIdleWatch();
-  const saved = lsGet("ils-persona"); if (saved && UMAP[saved]) S.me = UMAP[saved];
+  /* A new visit always opens on the sign-in page; a refresh in the same open tab keeps the user signed in. */
+  let tabSignedIn = false; try { tabSignedIn = sessionStorage.getItem("ils-signed-in") === "1"; } catch (e) {}
+  const saved = lsGet("ils-persona"); if (tabSignedIn && saved && UMAP[saved]) S.me = UMAP[saved];
   window.addEventListener("hashchange", () => { closeDrawer(); render(); window.scrollTo(0, 0); });
   document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && S.me) { e.preventDefault(); const s = $("#gsearch"); if (s) s.focus(); } });
   setInterval(() => { const c = $("#clock"); if (c) c.innerHTML = clockHtml(); }, 30000);

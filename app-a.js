@@ -277,7 +277,7 @@ function bindLogin() {
   $("#login-form").addEventListener("submit", e => {
     e.preventDefault();
     { const pe = checkPin($("#login-user").value, $("#login-pin").value, "login"); if (pe) { $("#login-pin").value = ""; $("#login-err").innerHTML = '<div class="alert crit">' + ic("alert") + "<span>" + esc(pe) + "</span></div>"; $("#login-pin").focus(); return; } }
-    const uid = $("#login-user").value; resetSession(); S.idleNotice = 0; S.lastActive = Date.now(); S.me = UMAP[uid]; lsSet("ils-persona", S.me.id);
+    const uid = $("#login-user").value; resetSession(); S.idleNotice = 0; S.lastActive = Date.now(); S.me = UMAP[uid]; lsSet("ils-persona", S.me.id); try { sessionStorage.setItem("ils-signed-in", "1"); } catch (e) {}
     window.scrollTo(0, 0); go("overview"); /* every sign-in starts on Overview, whatever page was open before */
   });
 }
