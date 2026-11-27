@@ -254,9 +254,51 @@ function configView() {
     (isAdmin ? '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("layers") + '</span><h2>Demonstration data</h2><span class="sub">' + S.specimens.size + ' samples in this workspace</span></div><div class="demorow"><p>Replace every record with a fresh 100-ID dataset dated to today. Run this before a client presentation.</p><div id="reset-area"><button class="btn danger" data-act="reset-ask">Reset demo dataset</button></div></div></section>' : '');
 }
 
+/* ---------- top search: opens on "COI-2026-" so only the number is typed, and lists matching samples ---------- */
+const ID_PREFIX = "COI-2026-";
+function searchMatches(raw) {
+  const t = String(raw || "").trim().toUpperCase(), num = t.replace(/^COI-?(\d{4})?-?/, ""), low = t.toLowerCase();
+  const pool = list().filter(s => inScope(s));
+  if (!num) {
+    const mine = pool.filter(s => { const n = nextStep(s); return n && canStep(n); }).sort((a, b) => holds(b, S.me) - holds(a, S.me) || slaLeft(a) - slaLeft(b));
+    return { head: mine.length ? "Waiting at your steps" : "Recent samples", rows: (mine.length ? mine : pool.slice().sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))).slice(0, 6) };
+  }
+  const digits = /^\d+$/.test(num) ? String(Number(num)) : null;
+  const rows = pool.filter(s => { const id = s.identity || {}; return s.id.includes(t) || (digits && String(Number(s.id.slice(-4))).startsWith(digits)) || (id.sampleType || "").toLowerCase().includes(low) || (id.batchLot || "").toLowerCase().includes(low); });
+  return { head: rows.length ? rows.length + " match" + (rows.length === 1 ? "" : "es") : "", rows: rows.slice(0, 6) };
+}
+function bindSearch() {
+  const gs = $("#gsearch"); if (!gs) return;
+  const box = gs.closest(".search"); let pick = -1, rows0 = [];
+  const close = () => { const d = $("#gsugg"); if (d) d.parentNode.removeChild(d); pick = -1; gs.setAttribute("aria-expanded", "false"); };
+  const show = () => {
+    const m = searchMatches(gs.value); rows0 = m.rows; pick = -1;
+    let d = $("#gsugg"); if (!d) { d = document.createElement("div"); d.id = "gsugg"; d.className = "sugg"; d.setAttribute("role", "listbox"); box.appendChild(d); }
+    d.innerHTML = (m.head ? '<div class="sh">' + esc(m.head) + '</div>' : '') + (m.rows.length ? m.rows.map((s, i) => { const n = nextStep(s), id = s.identity || {};
+      return '<button type="button" role="option" data-i="' + i + '"><span class="id">' + esc(s.id) + '</span><span class="m">' + esc(id.sampleType || "Material pending") + ' · ' + esc(n ? "Step " + n.n + " " + n.name : closureOf(s) ? closeLabel(closureOf(s)) : "Released") + '</span></button>'; }).join("")
+      : '<div class="none">No sample matches. Press Enter to look up the full ID.</div>');
+    gs.setAttribute("aria-expanded", "true");
+  };
+  const mark = () => { $$("#gsugg button").forEach((b, i) => b.classList.toggle("on", i === pick)); };
+  gs.setAttribute("aria-autocomplete", "list"); gs.setAttribute("aria-controls", "gsugg");
+  /* The click or tap that focused the box would put the cursor where it landed, inside "COI-2026-": move it to the end. */
+  const toEnd = () => { const n = gs.value.length; try { gs.setSelectionRange(n, n); } catch (e) {} };
+  let justFocused = false;
+  gs.addEventListener("focus", () => { if (!gs.value) gs.value = ID_PREFIX; justFocused = true; toEnd(); setTimeout(toEnd, 0); show(); });
+  gs.addEventListener("mouseup", () => { if (justFocused && gs.selectionStart === gs.selectionEnd) toEnd(); justFocused = false; });
+  gs.addEventListener("touchend", () => { if (justFocused) setTimeout(toEnd, 0); justFocused = false; });
+  gs.addEventListener("input", show);
+  gs.addEventListener("blur", () => setTimeout(() => { close(); if (gs.value.trim().toUpperCase() === ID_PREFIX) gs.value = ""; }, 150));
+  gs.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { if (!rows0.length) return; e.preventDefault(); pick = (pick + (e.key === "ArrowDown" ? 1 : -1) + rows0.length) % rows0.length; mark(); return; }
+    if (e.key === "Escape") { close(); gs.blur(); return; }
+    if (e.key === "Enter") { e.preventDefault(); const sp = pick >= 0 ? rows0[pick] : null, v = gs.value; gs.value = ""; close(); gs.blur(); if (sp) go("id-" + sp.id); else if (v.trim().toUpperCase() !== ID_PREFIX) findId(v, "Search bar"); }
+  });
+  box.addEventListener("mousedown", e => { const b = e.target.closest("#gsugg button"); if (!b) return; e.preventDefault(); const sp = rows0[Number(b.dataset.i)]; gs.value = ""; close(); gs.blur(); if (sp) go("id-" + sp.id); });
+}
 /* ---------- bindings ---------- */
 function bindCommon() {
-  const gs = $("#gsearch"); if (gs) gs.addEventListener("keydown", e => { if (e.key === "Enter") { findId(gs.value, "Search bar"); gs.value = ""; } });
+  bindSearch();
   $("#root").onclick = onClick;
   $("#root").onkeydown = e => { if (e.key === "Enter" && e.target.matches("[data-open]") && e.target.tagName !== "INPUT") onClick(e); };
 }
