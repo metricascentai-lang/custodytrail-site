@@ -8,6 +8,8 @@ const TZ = "Asia/Kolkata";
 const LAB = SITES[2], CRYO = SITES[3];
 const UMAP = Object.fromEntries(USERS.map(u => [u.id, u]));
 const STYPES = ["Whole blood", "Plasma", "Serum", "PBMC", "Leukapheresis", "Tissue biopsy"];
+/* Materials offered in filters: the configured list, plus any material already on a record. */
+const materials = () => { const f = typeof fieldDef === "function" && fieldDef("sampleType"); const base = f && f.options && f.options.length ? f.options : STYPES; const seen = new Set(base); list().forEach(s => { const t = (s.identity || {}).sampleType; if (t) seen.add(t); }); return [...seen]; };
 
 const P = {
   home: '<path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5z"/>',
@@ -129,7 +131,10 @@ function localStore() {
   try { const raw = localStorage.getItem(KEY); fresh = raw === null; data = JSON.parse(raw || "{}"); } catch (e) { data = {}; }
   const subs = []; const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} };
   /* A first visit to the standalone demo opens on the 100-ID demonstration dataset, dated to today. */
-  if (fresh) { data.specimens = {}; generateDemo(Date.now()).forEach(sp => { data.specimens[sp.id] = sp; }); save(); }
+  /* If nobody has signed anything since, an older demo set is re-dated to today after 12 hours, so overdue
+     warnings do not pile up for a visitor who comes back days later. Anything a visitor signed stops this. */
+  const untouched = () => !!data.seededAt && Object.values(data.specimens || {}).every(sp => (sp.events || []).every(e => Date.parse(e.at) <= data.seededAt + 60000));
+  if (fresh || (untouched() && Date.now() - data.seededAt > 12 * 3600000)) { data.specimens = {}; data.seededAt = Date.now(); generateDemo(data.seededAt).forEach(sp => { data.specimens[sp.id] = sp; }); save(); }
   const emit = () => subs.forEach(fn => fn());
   return {
     kind: "local",
@@ -198,7 +203,7 @@ function render() {
     '<a class="brandlock show-sm" href="#overview" aria-label="' + APP + ' home">' + logoMark() + '<span class="ws-name">' + APP + '</span></a>' + crumbs +
     '<label class="search">' + ic("search") + '<input id="gsearch" placeholder="Find a COI ID or scan a label" autocomplete="off" spellcheck="false" aria-label="Find a COI ID"><kbd>/</kbd></label>' +
     '<div class="clock" id="clock">' + clockHtml() + '</div>' +
-    '<button class="iconbtn" data-go="exceptions" title="' + excN + ' open exceptions" aria-label="Open exceptions">' + ic("bell") + (excN ? '<span class="pip">' + excN + '</span>' : '') + '</button>' +
+    '<button class="iconbtn" data-go="exceptions" title="' + excN + ' open exception' + (excN === 1 ? '' : 's') + '" aria-label="Open exceptions">' + ic("bell") + (excN ? '<span class="pip">' + excN + '</span>' : '') + '</button>' +
     '<button class="iconbtn show-sm" data-act="signout" title="Sign out" aria-label="Sign out">' + ic("out") + '</button>' +
     '</header><main class="page">' + bodyFor(r, sp) + '</main></div></div>' + tabbar(active, excN);
   bindCommon(); bindView(r);
@@ -216,7 +221,7 @@ function tabbar(active, excN) {
 function bodyFor(r, sp) {
   if (!S.loaded) return '<div class="card"><div class="empty"><div class="ill">' + ic("clock") + '</div><h3>' + (S.slow ? "Waiting for the record store" : "Loading sample records") + '</h3><p>' + (S.slow ? "The store is not answering yet. Records appear as soon as the connection returns." : "One moment.") + '</p></div></div>';
   if (r.view === "config" && !canSeeConfig()) return scopeNotice("lock", "Configuration is for administrators and QC / QA", "You are signed in as " + ROLES[S.me.role].label + ". Field settings and users are managed by an administrator.");
-  if (["detail", "step", "correct", "void", "close", "report", "investigate", "review"].includes(r.view) && sp && !inScope(sp)) { const n = nextStep(sp); return scopeNotice("lock", sp.id + " is not at one of your steps", (n ? "It is waiting for step " + n.n + " (" + n.name + "), recorded by a " + ROLES[n.role].label + "." : closureOf(sp) ? "It has been closed (" + closeLabel(closureOf(sp)).toLowerCase() + ")." : "Its report has been released.") + " As a " + ROLES[S.me.role].label + " you can open samples at your own steps: " + STEPS.filter(x => x.role === S.me.role).map(x => x.n + " " + x.name).join(", ") + "."); }
+  if (["detail", "step", "correct", "void", "close", "report", "investigate", "review"].includes(r.view) && sp && !inScope(sp)) { const n = nextStep(sp); return scopeNotice("lock", sp.id + " is not at one of your steps", (n ? "It is waiting for step " + n.n + " (" + n.name + "), recorded by " + TEAM_LABEL[n.role] + "." : voidOf(sp) ? "It has been voided." : closureOf(sp) ? "It has been closed" + (closeLabel(closureOf(sp)) !== "Closed" ? " (" + closeLabel(closureOf(sp)).toLowerCase() + ")" : "") + "." : "Its report has been released.") + " As a " + ROLES[S.me.role].label + " you can open samples at your own steps: " + STEPS.filter(x => x.role === S.me.role).map(x => x.n + " " + x.name).join(", ") + "."); }
   if (r.view === "register") return registerView();
   if (r.view === "report" || r.view === "investigate" || r.view === "review") return sp ? ({ report: reportView, investigate: investigateView, review: reviewView }[r.view])(sp, r.key) : '<div class="card"><div class="empty"><div class="ill">' + ic("search") + '</div><h3>No sample with ID <span class="mono">' + esc(r.id) + '</span></h3><p>Check the label, or search the registry.</p><a class="btn" href="#registry">Open sample registry</a></div></div>';
   if (r.view === "step" || r.view === "correct" || r.view === "void" || r.view === "close") return sp ? (r.view === "step" ? stepView(sp) : r.view === "void" ? voidView(sp) : r.view === "close" ? closeView(sp) : correctView(sp)) : '<div class="card"><div class="empty"><div class="ill">' + ic("search") + '</div><h3>No sample with ID <span class="mono">' + esc(r.id) + '</span></h3><p>Check the label, or search the registry.</p><a class="btn" href="#registry">Open sample registry</a></div></div>';
@@ -277,7 +282,7 @@ function bindLogin() {
   $("#login-form").addEventListener("submit", e => {
     e.preventDefault();
     { const pe = checkPin($("#login-user").value, $("#login-pin").value, "login"); if (pe) { $("#login-pin").value = ""; $("#login-err").innerHTML = '<div class="alert crit">' + ic("alert") + "<span>" + esc(pe) + "</span></div>"; $("#login-pin").focus(); return; } }
-    const uid = $("#login-user").value; resetSession(); S.idleNotice = 0; S.lastActive = Date.now(); S.me = UMAP[uid]; lsSet("ils-persona", S.me.id); try { sessionStorage.setItem("ils-signed-in", "1"); } catch (e) {}
+    const uid = $("#login-user").value; resetSession(); S.idleNotice = 0; S.lastActive = Date.now(); S.me = UMAP[uid]; lsSet("ils-persona", S.me.id); try { sessionStorage.setItem("ils-signed-in", S.me.id); } catch (e) {}
     window.scrollTo(0, 0); go("overview"); /* every sign-in starts on Overview, whatever page was open before */
   });
 }
@@ -287,7 +292,9 @@ const canStep = step => S.canWrite && !!step && (S.me.role === "admin" || S.me.r
 const canRegister = () => S.canWrite && (S.me.role === "admin" || S.me.role === "collector");
 const canCorrect = () => S.canWrite && (S.me.role === "admin" || S.me.role === "qa");
 /* Void: a signed VOID entry closes a sample registered in error. It stays on record but leaves every active list. */
-const voidOf = sp => (sp && sp.events || []).find(e => e.type === "VOID") || null;
+/* An entry QA did not approve does not take effect: the sample stays active and the rejection is investigated. */
+const notApproved = (sp, seq) => (sp && sp.events || []).some(e => e.type === "REVIEW" && e.reviewOf === seq && e.outcome === "Not approved");
+const voidOf = sp => (sp && sp.events || []).find(e => e.type === "VOID" && !notApproved(sp, e.seq)) || null;
 /* Close: a signed CLOSE entry records that the physical sample was used up, destroyed or lost. Same rule: kept, never deleted. */
 const CLOSE_REASONS = [
   { v: "Used up in processing or testing", kind: "Used up", dev: false, witness: false, vol: true },
@@ -296,7 +303,7 @@ const CLOSE_REASONS = [
   { v: "Destroyed: expired", kind: "Destroyed", dev: false, witness: true, vol: true },
   { v: "Lost in transit or storage", kind: "Lost", dev: true, witness: false, vol: false },
   { v: "Other", kind: "Closed", dev: false, witness: false, vol: true }];
-const closeOf = sp => (sp && sp.events || []).find(e => e.type === "CLOSE") || null;
+const closeOf = sp => (sp && sp.events || []).find(e => e.type === "CLOSE" && !notApproved(sp, e.seq)) || null;
 const closureOf = sp => voidOf(sp) || closeOf(sp);
 const closeLabel = e => !e ? "" : e.type === "VOID" ? "Voided" : (CLOSE_REASONS.find(r => r.v === e.closeCode) || { kind: "Closed" }).kind;
 const isActive = sp => sp.stage < 9 && !closureOf(sp);
@@ -378,19 +385,19 @@ function overviewView() {
     '<section class="kgrid">' +
     kpi("vial", "Active samples", active.length, "of " + all.length + " registered" + (all.length - live.length ? " · " + (all.length - live.length) + " closed" : ""), "New registrations, last 14 days", '<div class="viz" style="color:var(--ok-bar)">' + spark(days.map(d => regBy[d])) + '</div>') +
     kpi("check", "Reports released", released.length, rel14 + " in last 14 days", "Signed off by QC / QA", '<div class="viz" style="color:color-mix(in srgb, var(--ok-bar) 45%, var(--faint))">' + spark(days.map(d => relBy[d])) + '</div>') +
-    kpi("alert", "Open exceptions", fl.length, crit + " critical · " + (fl.length - crit) + " warning", fl.some(x => x.f.key) ? "Investigation required" : fl.length ? "Follow up with the custodian" : "All chains complete", fl.length ? bar([[crit, "var(--rose)"], [fl.length - crit, "var(--amber-bar)"]]) : bar([[1, "var(--jade)"]]), fl.length ? "var(--rose-text)" : "var(--jade-text)") +
+    kpi("alert", "Open exceptions", fl.length, crit + " critical · " + (fl.length - crit) + " warning", fl.some(x => x.f.code === "CHAIN") ? "Escalate to QA" : fl.some(x => x.f.key) ? "Investigation required" : fl.length ? "Follow up with the custodian" : "All chains complete", fl.length ? bar([[crit, "var(--rose)"], [fl.length - crit, "var(--amber-bar)"]]) : bar([[1, "var(--jade)"]]), fl.length ? "var(--rose-text)" : "var(--jade-text)") +
     kpi("shield", "Audit chain integrity", pctV + "%", verified + " of " + all.length + " verified", "SHA-256 seal check, run now", bar([[verified, "var(--ok-bar)"]].concat(all.length - verified ? [[all.length - verified, "var(--rose)"]] : [])), verified === all.length ? "var(--jade-text)" : "var(--rose-text)") +
     '</section>' +
     '<section class="card"><div class="ch wave"><span class="hi">' + ic("chain") + '</span><h2>Chain of custody</h2><span class="sub">Samples by last completed step · red marks samples with an open exception</span></div><div class="chain">' +
-    STEPS.map(s => { const c = byStage(s.n), x = excByStage(s.n); return '<button class="cn ' + (s.n === 9 ? "fin" : "") + '" data-stage="' + s.n + '" aria-label="' + c + ' samples at step ' + s.n + ', ' + esc(s.name) + (x ? ', ' + x + ' with an open exception' : '') + '"><span class="st">Step ' + s.n + '</span><span class="o">' + c + (x ? '<span class="x">' + x + '</span>' : '') + '</span><span class="tile"><span class="nm">' + esc(s.n === 9 ? "Report released" : s.name) + '</span><span class="rl">' + esc(ROLES[s.role].short) + '</span></span></button>'; }).join("") + '</div></section>' +
-    '<div class="g2"><section class="card"><div class="ch"><span class="hi">' + ic("alert") + '</span><h2>Exceptions</h2><span class="sub">' + fl.length + ' open</span><div class="r"><a class="btn sm" href="#exceptions">View all</a></div></div>' + excTable(fl.slice(0, 6), true) + '</section>' +
+    STEPS.map(s => { const c = byStage(s.n), x = excByStage(s.n); return '<button class="cn ' + (s.n === 9 ? "fin" : "") + '" data-stage="' + s.n + '" aria-label="' + c + ' sample' + (c === 1 ? '' : 's') + ' at step ' + s.n + ', ' + esc(s.name) + (x ? ', ' + x + ' with an open exception' : '') + '"><span class="st">Step ' + s.n + '</span><span class="o">' + c + (x ? '<span class="x">' + x + '</span>' : '') + '</span><span class="tile"><span class="nm">' + esc(s.n === 9 ? "Report released" : s.name) + '</span><span class="rl">' + esc(ROLES[s.role].short) + '</span></span></button>'; }).join("") + '</div></section>' +
+    '<div class="g2"><section class="card"><div class="ch"><span class="hi">' + ic("alert") + '</span><h2>Exceptions</h2><span class="sub">' + fl.length + ' open</span><div class="r"><a class="btn sm" href="#exceptions">View all</a></div></div>' + excTable(fl, true, 6) + '</section>' +
     '<section class="card"><div class="ch"><span class="hi">' + ic("cal") + '</span><h2>' + (S.me.role === "admin" ? "Due next" : "My queue") + '</h2><span class="sub">' + queue.length + ' waiting</span>' + (queue.length ? '<div class="r"><button class="btn sm" data-act="queue">View all</button></div>' : '') + '</div><div class="feed">' +
     (queue.length ? queue.slice(0, Math.max(4, Math.min(6, fl.length))).map(s => { const n = nextStep(s); return '<div class="fi" data-open="' + s.id + '" tabindex="0">' + av(s.custodian) + '<div class="t"><span class="id">' + esc(s.id) + '</span> · ' + esc(n.name) + '<div>' + esc(uname(s.custodian)) + (s.custodian === S.me.id ? " (you)" : "") + ' · ' + esc(siteShort(s.location)) + '</div></div>' + slaCell(s) + '</div>'; }).join("") :
-      '<div class="empty"><div class="ill">' + ic("check") + '</div><h3>Queue clear</h3><p>Nothing is waiting for your role.</p></div>') + '</div></section></div>' +
+      '<div class="empty"><div class="ill">' + ic("check") + '</div><h3>Queue clear</h3><p>' + (S.me.role === "admin" ? "No sample is waiting for a step." : "Nothing is waiting for your role.") + '</p></div>') + '</div></section></div>' +
     '<div class="g2b"><section class="card"><div class="ch stack"><span class="hi">' + ic("bars") + '</span><div class="cht"><h2>Custody activity</h2><span class="sub">Signed step records per day, last 14 days (IST)</span></div>' + trendChip + '</div>' + barChart(days, days.map(d => stepsBy[d])) + '</section>' +
     '<section class="card"><div class="ch stack"><span class="hi">' + ic("therm") + '</span><div class="cht"><h2>Temperature compliance</h2><span class="sub">Every reading taken at handover</span></div></div><div class="donut">' + donut(inPct, readings) +
     '<div class="kvlist"><div class="lg"><span><i style="background:var(--ok-bar)"></i>Within range</span><b class="num">' + (readings - excursions) + '</b></div><div class="lg"><span><i style="background:var(--rose)"></i>Excursions</span><b class="num">' + excursions + '</b></div><hr><div class="kcap">Active samples by storage</div>' +
-    STORAGE.map((st, i) => { const n = active.filter(s => (s.condition || {}).storage === st.v).length; return '<div class="sr" title="' + n + ' active samples stored ' + esc(st.label) + '"><span>' + ic(["therm", "snow", "snow", "flask"][i] || "therm") + '<em>' + esc(st.v) + '</em></span><b class="pill">' + n + '</b></div>'; }).join("") + '</div></div></section></div>' +
+    STORAGE.map((st, i) => { const n = active.filter(s => (s.condition || {}).storage === st.v).length; return '<div class="sr" title="' + n + ' active sample' + (n === 1 ? '' : 's') + ' stored ' + esc(st.label) + '"><span>' + ic(["therm", "snow", "snow", "flask"][i] || "therm") + '<em>' + esc(st.v) + '</em></span><b class="pill">' + n + '</b></div>'; }).join("") + '</div></div></section></div>' +
     '<section class="card"><div class="ch"><span class="hi">' + ic("layers") + '</span><h2>Recent activity</h2><div class="r"><a class="btn sm" href="#audit">Audit trail</a></div></div><div class="feed">' + events.slice(0, 7).map(x => feedRow(x.s, x.e)).join("") + '</div></section>';
 }
 function barChart(days, vals) {
@@ -412,19 +419,19 @@ function feedRow(s, e) {
   if (e.type === "CLOSE") return '<div class="fi" data-open="' + s.id + '" tabindex="0">' + av(e.by) + '<div class="t"><b>' + esc(uname(e.by)) + '</b> closed <span class="id">' + esc(s.id) + '</span>' + (closeLabel(e) !== "Closed" ? ' · ' + esc(closeLabel(e).toLowerCase()) : '') + '<div>' + esc(e.reason) + '</div></div><time title="' + esc(fmtDT(e.at)) + '">' + ago(e.at) + '</time></div>';
   if (e.type === "VOID") return '<div class="fi" data-open="' + s.id + '" tabindex="0">' + av(e.by) + '<div class="t"><b>' + esc(uname(e.by)) + '</b> voided <span class="id">' + esc(s.id) + '</span><div>' + esc(e.reason) + '</div></div><time title="' + esc(fmtDT(e.at)) + '">' + ago(e.at) + '</time></div>';
   return '<div class="fi" data-open="' + s.id + '" tabindex="0">' + av(e.by) + '<div class="t"><b>' + esc(uname(e.by)) + '</b> ' + (corr ? 'corrected ' + esc(fieldDef(Object.keys(e.values)[0]).label.toLowerCase()) + ' on' : 'signed step ' + e.step + ' (' + esc(e.stepName) + ') for') + ' <span class="id">' + esc(s.id) + '</span>' +
-    '<div>' + (corr ? esc(e.reason) : (e.to !== e.by ? 'Handed to ' + esc(uname(e.to)) + ' · ' : '') + esc(siteShort(e.location))) + '</div></div><time title="' + esc(fmtDT(e.at)) + '">' + ago(e.at) + '</time></div>';
+    '<div>' + (corr ? esc(e.reason) : (e.step === 9 ? 'Report released · ' : e.to !== e.by ? 'Handed to ' + esc(uname(e.to)) + ' · ' : '') + esc(siteShort(e.location))) + '</div></div><time title="' + esc(fmtDT(e.at)) + '">' + ago(e.at) + '</time></div>';
 }
 const FLAGICON = { CUSTODY: "users", CHAIN: "shield", TEMP: "therm", OVERDUE: "clock", REVIEW: "pen" };
 /* QC/QA and administrators investigate custody gaps, temperature excursions and rejected reviews. A broken seal and
    an overdue step cannot be investigated away: the first means the record is compromised, the second clears when signed. */
 const canInvestigate = (f, sp) => canCorrect() && !!f.key && (!sp || !investigationDenied(sp, { flagKey: f.key }));
-function excTable(rows, compact) {
-  if (!rows.length) return '<div class="empty"><div class="ill">' + ic("check") + '</div><h3>No open exceptions</h3><p>Every chain of custody is complete and within limits.</p></div>';
+function excTable(rows, compact, max, emptyT, emptyP) {
+  if (!rows.length) return '<div class="empty"><div class="ill">' + ic("check") + '</div><h3>' + esc(emptyT || "No open exceptions") + '</h3><p>' + esc(emptyP || (fullAccess() ? "Every chain of custody is complete and within limits." : "Nothing is open on the samples at your steps.")) + '</p></div>';
   const sorted = rows.slice().sort((a, b) => ((a.f.sev === "critical" ? 0 : 1) - (b.f.sev === "critical" ? 0 : 1)) || String(b.f.at || b.s.updatedAt).localeCompare(String(a.f.at || a.s.updatedAt)));
   const act = x => canInvestigate(x.f, x.s) ? '<button class="btn sm" data-act="investigate" data-id="' + esc(x.s.id) + '" data-key="' + esc(x.f.key) + '">' + ic("search") + 'Investigate</button>'
     : '<span class="faint xnote">' + (x.f.code === "OVERDUE" ? "Clears when signed" : x.f.code === "CHAIN" ? "Escalate to QA" : canCorrect() ? "Another reviewer investigates" : "QC / QA investigates") + '</span>';
   return '<div class="tw"><table class="' + (compact ? "exc compact" : "exc full") + '">' + '<thead><tr><th>Issue</th><th>Sample</th>' + (compact ? '' : '<th class="hide-md">Custodian</th>') + '<th>Severity</th><th class="hide-md">Updated</th>' + (compact ? '' : '<th class="xact"><span class="sr-only">Action</span></th>') + '</tr></thead><tbody>' +
-    sorted.map(x => '<tr class="rowlink" data-open="' + x.s.id + '"><td class="sev ' + (x.f.sev === "critical" ? "crit" : "warn") + '">' + (compact ? '' : '<div class="sevw"><span class="sx">' + ic(FLAGICON[x.f.code] || "alert") + '</span><div class="sevc">') + '<b>' + esc(FLAGNAME[x.f.code]) + '</b><div class="sevt" title="' + esc(x.f.text) + '">' + esc(x.f.text) + '</div>' + (compact ? '' : '</div></div>') + '</td><td class="idcell"><b>' + esc(x.s.id) + '</b><span>' + esc((x.s.identity || {}).sampleType || "") + '</span></td>' +
+    (max ? sorted.slice(0, max) : sorted).map(x => '<tr class="rowlink" data-open="' + x.s.id + '"><td class="sev ' + (x.f.sev === "critical" ? "crit" : "warn") + '">' + (compact ? '' : '<div class="sevw"><span class="sx">' + ic(FLAGICON[x.f.code] || "alert") + '</span><div class="sevc">') + '<b>' + esc(FLAGNAME[x.f.code]) + '</b><div class="sevt" title="' + esc(x.f.text) + '">' + esc(x.f.text) + '</div>' + (compact ? '' : '</div></div>') + '</td><td class="idcell"><b>' + esc(x.s.id) + '</b><span>' + esc((x.s.identity || {}).sampleType || "") + '</span></td>' +
       (compact ? '' : '<td class="hide-md cust">' + person(x.s.custodian, siteShort(x.s.location)) + '</td>') +
       '<td>' + (x.f.sev === "critical" ? '<span class="badge b-rose">Critical</span>' : '<span class="badge b-amber">Warning</span>') + '</td><td class="hide-md muted nw" title="' + esc(fmtDT(x.f.at || x.s.updatedAt)) + '">' + ago(x.f.at || x.s.updatedAt) + '</td>' + (compact ? '' : '<td class="xact">' + act(x) + '</td>') + '</tr>').join("") + '</tbody></table></div>';
 }
@@ -449,13 +456,13 @@ function registryView() {
   const counts = { all: all.length, process: all.filter(isActive).length, released: all.filter(s => s.stage === 9 && !closureOf(s)).length, closed: all.filter(closureOf).length, exceptions: all.filter(s => flags(s).length).length,
     mine: all.filter(s => { const n = nextStep(s); return n && (S.me.role === "admin" || n.role === S.me.role); }).length };
   const mineLabel = S.me.role === "admin" ? "Actionable" : "My queue";
-  const tabs = [["all", "All samples"], ["process", "In process"], ["released", "Released"]].concat([["closed", "Closed"]]).concat([["exceptions", "Exceptions"], ["mine", mineLabel]]);
+  const tabs = [["all", "All samples"], ["process", "In process"], ["released", "Released"]].concat([["closed", "Closed"]]).concat([["exceptions", "With exceptions"], ["mine", mineLabel]]);
   return '<div class="phx"><span class="hi">' + ic("flask") + '</span><div class="t"><h1>Sample registry</h1><p class="sub">' + (fullAccess() ? 'Every registered COI ID, its current custodian and where it is in the chain.' : 'Samples waiting at your steps (' + esc(STEPS.filter(x => x.role === S.me.role).map(x => x.n + ' ' + x.name).join(', ')) + '), samples you hold and samples you have signed.') + '</p></div><div class="acts">' + (canRegister() ? '<button class="btn pri" data-act="register">' + ic("plus") + 'Register sample</button>' : '') + '</div></div>' +
     '<section class="card"><div class="tabs pills" role="tablist">' + tabs.map(t => '<button role="tab" data-status="' + t[0] + '" class="' + (S.f.status === t[0] ? "on" : "") + '">' + t[1] + '<span class="n">' + counts[t[0]] + '</span></button>').join("") + '</div>' +
     '<div class="toolbar regbar"><label class="with-ic grow">' + ic("search") + '<input class="inp" id="f-q" placeholder="Search by COI ID, material, lot or custodian" value="' + esc(S.f.q) + '" aria-label="Search samples"></label>' +
     '<select class="inp" id="f-status" aria-label="Status">' + tabs.map(t => '<option value="' + t[0] + '"' + (S.f.status === t[0] ? " selected" : "") + '>' + (t[0] === "all" ? "Any status" : esc(t[1])) + ' (' + counts[t[0]] + ')</option>').join("") + '</select>' +
     '<select class="inp" id="f-stage" aria-label="Step"><option value="all">Any step</option>' + STEPS.map(s => '<option value="' + s.n + '"' + (String(S.f.stage) === String(s.n) ? " selected" : "") + '>Completed step ' + s.n + ': ' + esc(s.name) + '</option>').join("") + '</select>' +
-    '<select class="inp" id="f-type" aria-label="Sample type"><option value="all">Any sample type</option>' + STYPES.map(t => '<option' + (S.f.type === t ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>' +
+    '<select class="inp" id="f-type" aria-label="Material"><option value="all">Any material</option>' + materials().map(t => '<option' + (S.f.type === t ? " selected" : "") + '>' + esc(t) + '</option>').join("") + '</select>' +
     '<button class="iconbtn" data-act="regexport" title="Export this list as CSV" aria-label="Export this list as CSV">' + ic("dl") + '</button></div>' +
     '<div id="reg-body">' + registryTable() + '</div></section>';
 }
@@ -465,7 +472,7 @@ function registryTable() {
   if (!rows.length) return '<div class="empty"><div class="ill">' + ic("search") + '</div><h3>No samples match</h3><p>Clear a filter or search for a different ID.</p></div>';
   return '<div class="tw"><table class="reg"><thead><tr><th>COI ID</th><th class="tycol">Material</th><th>Chain progress</th><th class="hide-md">Custodian</th><th class="hide-md">Condition</th><th>SLA</th><th>Status</th><th class="kc"><span class="sr-only">Actions</span></th></tr></thead><tbody>' +
     slice.map(s => { const c = s.condition || {}; return '<tr class="rowlink" data-open="' + s.id + '"><td class="idcell"><b>' + esc(s.id) + '</b><span class="ty">' + stype((s.identity || {}).sampleType) + '</span></td><td class="tycol">' + stype((s.identity || {}).sampleType) + '</td><td>' + stageCell(s) + '</td><td class="hide-md">' + person(s.custodian, siteShort(s.location)) + '</td><td class="hide-md">' + tempBadge(c.storage, c.temp) + '</td><td class="nw">' + slaCell(s) + '</td><td>' + statusBadge(s) + '</td><td class="kc"><button class="kebab" data-act="rowmenu" data-id="' + s.id + '" aria-label="Actions for ' + s.id + '" aria-haspopup="menu">' + ic("kebab") + '</button></td></tr>'; }).join("") +
-    '</tbody></table></div><div class="foot"><span class="num">' + (S.page * S.PAGE + 1) + '–' + (S.page * S.PAGE + slice.length) + ' of ' + rows.length + ' samples</span><div class="r"><button class="btn sm" data-page="-1"' + (S.page === 0 ? " disabled" : "") + '>Previous</button><button class="btn sm" data-page="1"' + (S.page >= pages - 1 ? " disabled" : "") + '>Next</button></div></div>';
+    '</tbody></table></div><div class="foot"><span class="num">' + (S.page * S.PAGE + 1) + '–' + (S.page * S.PAGE + slice.length) + ' of ' + rows.length + ' sample' + (rows.length === 1 ? '' : 's') + '</span><div class="r"><button class="btn sm" data-page="-1"' + (S.page === 0 ? " disabled" : "") + '>Previous</button><button class="btn sm" data-page="1"' + (S.page >= pages - 1 ? " disabled" : "") + '>Next</button></div></div>';
 }
 
 /* ---------- exceptions ---------- */

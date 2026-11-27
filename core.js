@@ -194,7 +194,8 @@
       }
     }
     /* A voided or closed sample is finished: custody, temperature and time limits no longer apply. */
-    if (ev.some(e => e.type === "VOID" || e.type === "CLOSE")) return out;
+    const rejected = new Set(ev.filter(e => e.type === "REVIEW" && e.outcome === "Not approved").map(e => e.reviewOf));
+    if (ev.some(e => (e.type === "VOID" || e.type === "CLOSE") && !rejected.has(e.seq))) return out;
     let prevTo = null;
     for (const e of ev) {
       if (e.type === "STEP" && (e.received === false || (prevTo && e.from !== prevTo))) {
@@ -254,8 +255,6 @@
       const performer = [null, collector, collector, lab, lab, lab, courier, courier, receiver, qa];
       const locationFor = [null, site, site, "Bhosari Central Laboratory, Pune", "Bhosari Central Laboratory, Pune",
         "Bhosari Central Laboratory, Pune", "Chakan Cryo Store, Pune", receiver.site, receiver.site, "Bhosari Central Laboratory, Pune"];
-      // hand-over target after each step
-      const handTo = [null, collector, lab, lab, lab, courier, courier, receiver, receiver, qa];
 
       // timeline: walk backwards from "recent" so in-progress items are mostly within SLA
       const gaps = [];
@@ -314,6 +313,7 @@
     });
     // Scenario 2: custody gap (step 5 done by someone who never received the sample)
     reseal(take(6), ev => {
+      if (ev.step === 4) ev.to = "team:courier";
       if (ev.step === 5) { ev.from = "U10"; ev.by = "U10"; ev.remarks = "Sample found on bench B-04; transfer from previous holder not recorded."; }
     });
     // Scenario 3: audited correction of a locked field (lot number typo)
@@ -324,7 +324,7 @@
     sc.events.push(sealEvent(sc.events, {
       type: "CORRECTION", step: 3, stepName: "Labeling", at: new Date(Math.min(lastAt + 40 * 60000, anchorMs - 60000)).toISOString(),
       by: "U12", from: sc.custodian, to: sc.custodian, location: "Bhosari Central Laboratory, Pune",
-      meaning: "Correction approved by", values: { batchLot: rightLot }, old: { batchLot: wrongLot },
+      meaning: "Corrected by", values: { batchLot: rightLot }, old: { batchLot: wrongLot },
       remarks: "", reason: "Transcription error in last digit of lot number at labeling. Verified against batch record.", account: null
     }));
     sc.updatedAt = sc.events[sc.events.length - 1].at;
@@ -353,7 +353,8 @@
       }
       if (e.type === "STEP") { stage = e.step; custodian = e.to; location = e.location; }
     }
-    const v = sp.events.find(e => e.type === "VOID"), cl = sp.events.find(e => e.type === "CLOSE");
+    const rejected = new Set(sp.events.filter(e => e.type === "REVIEW" && e.outcome === "Not approved").map(e => e.reviewOf));
+    const v = sp.events.find(e => e.type === "VOID" && !rejected.has(e.seq)), cl = sp.events.find(e => e.type === "CLOSE" && !rejected.has(e.seq));
     return Object.assign({}, sp, { stage, custodian, location, identity, condition,
       voided: v ? { at: v.at, by: v.by, reason: v.reason } : null,
       closed: cl ? { at: cl.at, by: cl.by, reason: cl.reason, code: cl.closeCode } : null,

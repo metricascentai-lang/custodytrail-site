@@ -36,7 +36,7 @@ function checkPin(uid, val, ctx) {
   if (!val) return ctx === "login" ? "Enter your PIN." : ctx === "witness" ? "The witness must enter their PIN to co-sign." : "Enter your PIN to sign.";
   if (val === DEMO_PIN) { if (st.n) pinSave(uid, { n: 0, until: 0 }); return ""; }
   const n = (st.n || 0) + 1;
-  if (n >= PIN_MAX) { pinSave(uid, { n: 0, until: now + PIN_LOCK_MS }); return who + "PIN was wrong " + PIN_MAX + " times. Signing and sign-in are locked for 5 minutes."; }
+  if (n >= PIN_MAX) { pinSave(uid, { n: 0, until: now + PIN_LOCK_MS }); return ctx === "witness" ? uname(uid) + "'s PIN was wrong " + PIN_MAX + " times. " + uname(uid) + "'s signing and sign-in are locked for 5 minutes." : "PIN was wrong " + PIN_MAX + " times. Signing and sign-in are locked for 5 minutes."; }
   pinSave(uid, { n, until: 0 }); const left = PIN_MAX - n;
   return (ctx === "login" ? "That PIN is not correct." : ctx === "witness" ? "The witness's PIN is not correct." : "The PIN is not correct, so the signature was not applied.") + " " + left + " attempt" + (left === 1 ? "" : "s") + " left.";
 }
@@ -47,7 +47,7 @@ function pendingReviews(arr) {
   return out.sort((a, b) => a.e.at.localeCompare(b.e.at));
 }
 function resolvedEntries() {
-  const out = []; list().forEach(s => (s.events || []).forEach(e => { if (e.type === "INVESTIGATION" || (e.type === "REVIEW" && e.outcome === "Approved")) out.push({ s, e }); }));
+  const out = []; list().forEach(s => (s.events || []).forEach(e => { if (e.type === "INVESTIGATION" || e.type === "REVIEW") out.push({ s, e }); }));
   return out.sort((a, b) => b.e.at.localeCompare(a.e.at));
 }
 const entryTitle = e => e.type === "CORRECTION" ? "Correction · " + fieldDef(Object.keys(e.values || {})[0] || "sampleType").label
@@ -120,7 +120,7 @@ function reviewTable(rows) {
   return '<div class="tw"><table class="exc full"><thead><tr><th>Entry</th><th>Sample</th><th class="hide-md">Made by</th><th class="hide-md">When</th><th class="xact"><span class="sr-only">Action</span></th></tr></thead><tbody>' +
     rows.map(x => '<tr class="rowlink" data-open="' + x.s.id + '">' + qaRowCell("warn", x.e.type === "CORRECTION" ? "pen" : x.e.type === "VOID" ? "ban" : "archive", entryTitle(x.e), entrySummary(x.e)) +
       '<td class="idcell"><b>' + esc(x.s.id) + '</b><span>' + esc((x.s.identity || {}).sampleType || "") + '</span></td><td class="hide-md cust">' + person(x.e.by, urole(x.e.by)) + '</td><td class="hide-md muted nw">' + ago(x.e.at) + '</td>' +
-      '<td class="xact">' + (canCorrect() ? (x.e.by === S.me.id ? '<span class="faint xnote">Another reviewer needed</span>' : '<button class="btn sm" data-act="review" data-id="' + esc(x.s.id) + '" data-seq="' + x.e.seq + '">' + ic("shield") + 'Review</button>') : '<span class="faint xnote">QC / QA reviews</span>') + '</td></tr>').join("") + '</tbody></table></div>';
+      '<td class="xact">' + (canCorrect() ? (x.e.by === S.me.id || x.e.witness === S.me.id ? '<span class="faint xnote">Another reviewer needed</span>' : '<button class="btn sm" data-act="review" data-id="' + esc(x.s.id) + '" data-seq="' + x.e.seq + '">' + ic("shield") + 'Review</button>') : '<span class="faint xnote">QC / QA reviews</span>') + '</td></tr>').join("") + '</tbody></table></div>';
 }
 function resolvedTable(rows) {
   if (!rows.length) return '<div class="empty"><div class="ill">' + ic("shield") + '</div><h3>No investigations or reviews yet</h3><p>Signed investigations and QA reviews appear here.</p></div>';
@@ -200,6 +200,7 @@ function reviewView(sp, seqStr) {
   if (!t || !REVIEWABLE.includes(t.type)) return formNotice(sp, "search", "Nothing to review", "Entry #" + seqStr + " is not a correction, void or closure.");
   const done = reviewOfEntry(sp, seq); if (done) return formNotice(sp, "check", "Entry #" + seq + " is already reviewed", done.outcome + " by " + uname(done.by) + " on " + fmtDT(done.at) + ".");
   if (t.by === S.me.id) return formNotice(sp, "users", "Another reviewer must review this", "You made entry #" + seq + ". A different QC / QA Reviewer or Administrator reviews it, so no one approves their own change.");
+  if (t.witness === S.me.id) return formNotice(sp, "users", "Another reviewer must review this", "You witnessed entry #" + seq + ". A different QC / QA Reviewer or Administrator reviews it.");
   const k = t.type === "CORRECTION" ? Object.keys(t.values || {})[0] : null;
   const what = t.type === "CORRECTION" ? fprop("layers", "Field", esc(fieldDef(k).label)) + fprop("ban", "Original value", '<span class="mono" style="text-decoration:line-through;color:var(--muted)">' + esc(idShown(k, (t.old || {})[k])) + '</span>') + fprop("check", "Corrected value", '<span class="mono">' + esc(idShown(k, t.values[k])) + '</span>')
     : t.type === "CLOSE" ? fprop("archive", "Closed as", esc(closeLabel(t))) + (t.values && t.values.volume !== undefined ? fprop("flask", "Volume at closure", esc(t.values.volume) + " mL") : '') + (t.disposal ? fprop("archive", "Disposal", esc(t.disposal)) : '') + (t.deviation ? fprop("layers", "Deviation", '<span class="mono">' + esc(t.deviation) + '</span>') : '') + (t.witness ? fprop("user", "Witnessed by", esc(uname(t.witness))) : '')
@@ -264,7 +265,7 @@ function printLabelHtml(sp) {
   const id = sp.identity || {};
   return '<div class="plab"><div class="pq">' + qrSvg(sp.id) + '</div><div class="pt"><b class="pid">' + esc(sp.id) + '</b>' +
     '<span>' + esc(id.sampleType || "Material pending") + '</span>' +
-    '<span>' + esc(id.batchLot || "LOT pending") + (id.container ? ' · ' + esc(id.container.replace(" tube", "")) : '') + '</span>' +
+    '<span>' + esc(id.batchLot || "LOT pending") + '</span>' +
     '<span>' + (id.collectedAt ? 'COLL ' + esc(fmtShort(id.collectedAt).replace(",", "")) + ' IST' : 'COLL pending') + '</span>' +
     '<svg class="pbc" data-barcode="' + esc(sp.id) + '"></svg></div></div>';
 }
@@ -282,11 +283,11 @@ function reportHtml(sp) {
   const status = cz ? closeLabel(cz) : sp.stage === 9 ? "Released" : "In process";
   const now = new Date().toISOString();
   const kv = (k, v, mono) => '<div class="rp-kv"><span>' + esc(k) + '</span><b' + (mono ? ' class="m"' : '') + '>' + (v === undefined || v === null || v === "" ? "—" : esc(v)) + '</b></div>';
-  const corrected = k => { const cs = sp.events.filter(e => e.type === "CORRECTION" && e.values[k] !== undefined); if (!cs.length) return ""; return cs.some(e => { const r = reviewOfEntry(sp, e.seq); return r && r.outcome === "Approved"; }) ? " (corrected)" : cs.some(e => !reviewOfEntry(sp, e.seq)) ? " (correction pending)" : ""; };
+  const corrected = k => { const cs = sp.events.filter(e => e.type === "CORRECTION" && e.values[k] !== undefined); if (!cs.length) return ""; const ok = cs.some(e => { const r = reviewOfEntry(sp, e.seq); return r && r.outcome === "Approved"; }), pend = cs.some(e => !reviewOfEntry(sp, e.seq)); return ok && pend ? " (corrected; another correction pending)" : ok ? " (corrected)" : pend ? " (correction pending)" : ""; };
   const cond = v => [v.storage, v.temp !== undefined ? v.temp + " °C" : "", v.volume !== undefined ? v.volume + " mL" : ""].filter(Boolean).join(" · ");
   const stepRows = steps.map(e => { const bad = e.values && e.values.temp !== undefined && !tempInRange(e.values.storage, e.values.temp); const prev = steps.filter(x => x.step < e.step).pop(), gap = isGap(e, prev), late = lateHours(e, sp.events);
     return '<tr' + (bad || gap ? ' class="flag"' : '') + '><td class="n">' + e.step + '</td><td><b>' + esc(e.stepName) + '</b><i>' + esc(meaningOf(e)) + ' ' + esc(uname(e.by)) + ', ' + esc(urole(e.by)) + '</i>' + (e.remarks ? '<i class="rm">“' + esc(e.remarks) + '”</i>' : '') + '</td><td class="t">' + esc(fmtDT(e.at).replace(" IST", "")) + '</td>' +
-      '<td><b class="w">' + esc(uname(handFrom(e))) + ' → ' + esc(uname(e.to)) + '</b><i>' + esc(siteShort(e.location)) + '</i>' + (gap ? '<i class="bad">' + (e.received === false ? 'Not received from ' + esc(uname(e.from)) : 'Custody gap: not received from the previous holder') + '</i>' : '') + (late ? '<i class="bad">Signed ' + late + ' h late</i>' : '') + '</td><td' + (bad ? ' class="bad"' : '') + '>' + esc(cond(e.values || {}) || "—") + (bad ? '<i class="bad">Out of range</i>' : '') + '</td><td class="h">' + esc(e.hash.slice(0, 10)) + '</td></tr>'; }).join("");
+      '<td><b class="w">' + (e.step === 9 ? 'Report released' : esc(uname(handFrom(e))) + ' → ' + esc(uname(e.to))) + '</b><i>' + esc(siteShort(e.location)) + '</i>' + (gap ? '<i class="bad">' + (e.received === false ? 'Not received from ' + esc(uname(e.from)) : 'Custody gap: not received from the previous holder') + '</i>' : '') + (late ? '<i class="bad">Signed ' + late + ' h late</i>' : '') + '</td><td' + (bad ? ' class="bad"' : '') + '>' + esc(cond(e.values || {}) || "—") + (bad ? '<i class="bad">Out of range</i>' : '') + '</td><td class="h">' + esc(e.hash.slice(0, 10)) + '</td></tr>'; }).join("");
   const qa = e => { if (!REVIEWABLE.includes(e.type)) return ''; const r = reviewOfEntry(sp, e.seq); return '<i' + (r && r.outcome === "Approved" ? '' : ' class="bad"') + '>' + (r ? 'QA ' + esc(r.outcome.toLowerCase()) + ', entry #' + r.seq : 'Awaiting QA review') + '</i>'; };
   const otherRows = other.map(e => '<tr><td class="n">#' + e.seq + '</td><td><b>' + esc(entryTitle(e)) + '</b>' + qa(e) + '</td><td>' + esc(entrySummary(e)) + (e.type === "CLOSE" ? esc(closeExtras(e).replace(/<[^>]+>/g, "")) : '') + (e.deviation && e.type !== "CLOSE" ? ' Deviation ' + esc(e.deviation) + '.' : '') + '</td><td><b>' + esc(uname(e.by)) + '</b><i>' + esc(urole(e.by)) + '</i></td><td class="t">' + esc(fmtDT(e.at).replace(" IST", "")) + '</td><td class="h">' + esc(e.hash.slice(0, 10)) + '</td></tr>').join("");
   /* Every printed page carries the record's ID and the report name in its top margin. */
@@ -295,7 +296,7 @@ function reportHtml(sp) {
     '<div class="rp-id"><span>COI ID</span><b>' + esc(sp.id) + '</b><em class="st-' + esc(status.toLowerCase().replace(/\s+/g, "")) + '">' + esc(status) + '</em></div></header>' +
     '<section class="rp-top"><div class="rp-grid">' + kv("Material", (id.sampleType || "") + corrected("sampleType")) + kv("Batch / Lot", (id.batchLot || "") + corrected("batchLot"), true) +
       kv("Collection site", siteShort(id.site)) + kv("Collected", id.collectedAt ? fmtDT(id.collectedAt) : "") + kv("Registered", fmtDT(sp.createdAt)) + kv("Steps signed", sp.stage + " of 9") +
-      kv(cz ? "Last custodian" : "Current custodian", uname(sp.custodian) + (sp.custodian ? " · " + urole(sp.custodian) : "")) + kv("Location", siteShort(sp.location)) + kv("Condition", cond(c)) + kv("Exceptions and QA", (fl.length ? fl.map(f => FLAGNAME[f.code]).join(", ") : "No open exceptions") + (pendingReviews([sp]).length ? " · " + pendingReviews([sp]).length + " awaiting QA review" : "")) + '</div>' +
+      kv(cz ? "Last custodian" : "Current custodian", sp.stage === 9 && !cz ? "None · report released" : uname(sp.custodian) + (sp.custodian ? " · " + urole(sp.custodian) : "")) + kv("Location", siteShort(sp.location)) + kv("Condition", cond(c)) + kv("Exceptions and QA", (fl.length ? fl.map(f => FLAGNAME[f.code]).join(", ") : "No open exceptions") + (pendingReviews([sp]).length ? " · " + pendingReviews([sp]).length + " awaiting QA review" : "")) + '</div>' +
       '<div class="rp-codes">' + qrSvg(sp.id) + '<svg data-barcode="' + esc(sp.id) + '"></svg></div></section>' +
     '<h2>1. Chain of custody</h2><table class="rp-t"><thead><tr><th class="n">Step</th><th>Activity and e-signature</th><th>Date and time (IST)</th><th>Custody handover and location</th><th>Condition</th><th>Seal</th></tr></thead><tbody>' + stepRows + '</tbody></table>' +
     (sp.stage < 9 && !cz ? '<p class="rp-note">' + (sp.stage === 8 ? 'Step 9 is not yet signed.' : 'Steps ' + (sp.stage + 1) + ' to 9 are not yet signed.') + '</p>' : cz ? '<p class="rp-note">' + (cz.type === "VOID" ? 'Voided' : 'Closed') + ' after step ' + sp.stage + ' on ' + esc(fmtDT(cz.at)) + '. No further steps can be recorded.</p>' : '') +

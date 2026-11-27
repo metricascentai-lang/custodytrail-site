@@ -1148,6 +1148,42 @@ table.cfgh .ov { color: var(--muted); text-decoration: line-through; }
 .prop .v{min-width:0}.prop .v .person{max-width:100%;min-width:0}.prop .v .person .n,.prop .v .person .s{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .alert ul.blk{margin:6px 0 0;padding-left:18px;display:grid;gap:4px}.alert ul.blk li{font-weight:400}
 .alert .blkacts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* ---------- phones only (≤ 760 px): desktop and tablet layouts are untouched ---------- */
+@media (max-width: 760px) {
+  .main, .page, .page > *, .page section, .card, .g2 > *, .g2b > *, .dgrid > *, .rgrid > *, .aside, .kgrid > * { min-width: 0; max-width: 100%; }
+  .tabs.pills button { flex: none; }
+  .toolbar.regbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .toolbar.regbar > * { min-width: 0; width: 100%; }
+  .toolbar.regbar .grow { grid-column: 1 / -1; }
+  .phx .acts { flex-basis: 100%; }
+  .phx h1 { font-size: 21px; }
+  .ch { flex-wrap: wrap; row-gap: 8px; }
+  .ch > .r { margin-left: 0; flex-wrap: wrap; }
+  .ch > h2 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .ch.tkh .sub { white-space: normal; border-left: 0; padding-left: 0; margin-left: 0; flex-basis: 100%; order: 3; }
+  .scanpad { grid-template-columns: minmax(0, 1fr); }
+  .scanpad .l { border-right: 0; border-bottom: 1px solid var(--line); padding: 18px; grid-template-columns: minmax(0, 1fr); }
+  .scanpad .vf { max-width: 100%; overflow: hidden; height: 240px; }
+  .scanpad .vf-frame { width: 92%; padding: 16px; }
+  .scanpad .vf-lab .lab { max-width: 100%; min-width: 0; }
+  .scanpad .r2 { padding: 18px; }
+  .sacts { grid-template-columns: minmax(0, 1fr); }
+  .toolbar.labbar { grid-template-columns: minmax(0, 1fr); }
+  .toolbar.labbar > * { min-width: 0; }
+  .cfgsign { margin: 0 12px 14px; }
+  .cfgsign-f { grid-template-columns: minmax(0, 1fr); }
+  .foot.nextband, .trackcard .foot.nextband { flex-wrap: wrap; }
+  .nextband .nb-t { flex: 1 1 calc(100% - 50px); min-width: 0; }
+  .rgrid, .dgrid { grid-template-columns: minmax(0, 1fr); }
+  .tw > table.exc.full { min-width: 620px; }
+  .tw > table.cfgf { min-width: 660px; }
+  .tw > table.cfgu { min-width: 560px; }
+  .tw > table.aud { min-width: 640px; }
+  .tw > table.cfgh { min-width: 600px; }
+  .tcard .data.fx { grid-template-columns: minmax(0, 1fr); }
+  .nextband .nb-r { flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+}
 </style>
 
 <div id="root"></div>
