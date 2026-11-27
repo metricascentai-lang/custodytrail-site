@@ -170,6 +170,8 @@
   ];
 
   function storageRange(v) { return STORAGE.find(s => s.v === v) || null; }
+  /* A frozen (or cryogenic) sample moved to a warmer condition: it is no longer held at the temperature it was frozen at. */
+  function isWarming(from, to) { const a = storageRange(from), b = storageRange(to); return !!(a && b && a.max < 0 && b.min > a.max); }
   function tempInRange(storage, temp) {
     const r = storageRange(storage);
     if (!r || temp === null || temp === undefined || temp === "" || isNaN(Number(temp))) return true;
@@ -196,8 +198,12 @@
     /* A voided or closed sample is finished: custody, temperature and time limits no longer apply. */
     const rejected = new Set(ev.filter(e => e.type === "REVIEW" && e.outcome === "Not approved").map(e => e.reviewOf));
     if (ev.some(e => (e.type === "VOID" || e.type === "CLOSE") && !rejected.has(e.seq))) return out;
-    let prevTo = null;
+    let prevTo = null, prevStorage = null;
     for (const e of ev) {
+      if (e.type === "STEP" && e.values && e.values.storage && prevStorage && isWarming(prevStorage, e.values.storage)) {
+        add({ code: "WARMED", sev: "critical", key: "WARMED-" + e.step, step: e.step, at: e.at, text: "Moved from " + prevStorage + " to " + e.values.storage + " at step " + e.step + " (" + STEPS[e.step - 1].name + ")" });
+      }
+      if (e.type === "STEP" && e.values && e.values.storage) prevStorage = e.values.storage;
       if (e.type === "STEP" && (e.received === false || (prevTo && e.from !== prevTo))) {
         add({ code: "CUSTODY", sev: "critical", key: "CUSTODY-" + e.step, step: e.step, at: e.at, text: "Step " + e.step + " (" + STEPS[e.step - 1].name + ") signed without receiving the sample from its holder" });
       }
@@ -362,7 +368,7 @@
   }
 
   const api = { sha256, canonical, hashEvent, sealEvent, verifyChain, ROLES, STEPS, SITES, STORAGE,
-    DEFAULT_FIELDS, USERS, storageRange, tempInRange, flagsFor, generateDemo, finalize };
+    DEFAULT_FIELDS, USERS, storageRange, tempInRange, isWarming, flagsFor, generateDemo, finalize };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.ILS = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

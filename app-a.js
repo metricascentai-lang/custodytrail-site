@@ -1,6 +1,6 @@
 /* CustodyTrail — part A: utilities, state, storage, shell, login, overview, registry, exceptions. */
 "use strict";
-const { STEPS, ROLES, USERS, SITES, STORAGE, DEFAULT_FIELDS, sealEvent, verifyChain, flagsFor, finalize, tempInRange, storageRange, generateDemo } = window.ILS;
+const { STEPS, ROLES, USERS, SITES, STORAGE, DEFAULT_FIELDS, sealEvent, verifyChain, flagsFor, finalize, tempInRange, storageRange, isWarming, generateDemo } = window.ILS;
 const APP = "CustodyTrail";
 const APP_TAG = "Chain of Identity · Chain of Custody";
 const DEMO_PIN = "1234";
@@ -116,7 +116,7 @@ function flags(sp) {
   const v = flagsFor(sp, Date.now()); flagsMemo.set(sp.id, { key, v }); return v;
 }
 const allFlags = () => { const out = []; list().forEach(s => flags(s).forEach(f => out.push({ s, f }))); return out; };
-const FLAGNAME = { CHAIN: "Record altered", CUSTODY: "Custody gap", TEMP: "Temperature excursion", OVERDUE: "SLA overdue", REVIEW: "QA review not approved" };
+const FLAGNAME = { CHAIN: "Record altered", CUSTODY: "Custody gap", TEMP: "Temperature excursion", WARMED: "Frozen sample warmed", OVERDUE: "SLA overdue", REVIEW: "QA review not approved" };
 const FLAGSHORT = { CHAIN: "Altered", CUSTODY: "Custody gap", TEMP: "Temp excursion", OVERDUE: "Overdue", REVIEW: "Not approved" };
 
 /* ---------- storage ---------- */
@@ -421,7 +421,7 @@ function feedRow(s, e) {
   return '<div class="fi" data-open="' + s.id + '" tabindex="0">' + av(e.by) + '<div class="t"><b>' + esc(uname(e.by)) + '</b> ' + (corr ? 'corrected ' + esc(fieldDef(Object.keys(e.values)[0]).label.toLowerCase()) + ' on' : 'signed step ' + e.step + ' (' + esc(e.stepName) + ') for') + ' <span class="id">' + esc(s.id) + '</span>' +
     '<div>' + (corr ? esc(e.reason) : (e.step === 9 ? 'Report released · ' : e.to !== e.by ? 'Handed to ' + esc(uname(e.to)) + ' · ' : '') + esc(siteShort(e.location))) + '</div></div><time title="' + esc(fmtDT(e.at)) + '">' + ago(e.at) + '</time></div>';
 }
-const FLAGICON = { CUSTODY: "users", CHAIN: "shield", TEMP: "therm", OVERDUE: "clock", REVIEW: "pen" };
+const FLAGICON = { CUSTODY: "users", CHAIN: "shield", TEMP: "therm", WARMED: "snow", OVERDUE: "clock", REVIEW: "pen" };
 /* QC/QA and administrators investigate custody gaps, temperature excursions and rejected reviews. A broken seal and
    an overdue step cannot be investigated away: the first means the record is compromised, the second clears when signed. */
 const canInvestigate = (f, sp) => canCorrect() && !!f.key && (!sp || !investigationDenied(sp, { flagKey: f.key }));
@@ -481,10 +481,10 @@ function exceptionsView() {
   const pend = pendingReviews(), done = resolvedEntries();
   const tab = S.excSev || "all";
   const rows = tab === "all" ? fl : fl.filter(x => (tab === "critical") === (x.f.sev === "critical"));
-  const rules = [["CUSTODY", "Custody gap", 1, "A step is signed by someone who never received the sample from the previous custodian."], ["CHAIN", "Record altered", 1, "An audit entry no longer matches its SHA-256 seal."], ["REVIEW", "QA review not approved", 1, "QC / QA did not approve a correction, void or closure."], ["TEMP", "Temperature excursion", 0, "A reading at handover is outside the range for its storage condition."], ["OVERDUE", "SLA overdue", 0, "The next step has not been signed within its target time."]];
+  const rules = [["CUSTODY", "Custody gap", 1, "A step is signed by someone who never received the sample from the previous custodian."], ["CHAIN", "Record altered", 1, "An audit entry no longer matches its SHA-256 seal."], ["REVIEW", "QA review not approved", 1, "QC / QA did not approve a correction, void or closure."], ["WARMED", "Frozen sample warmed", 1, "A frozen sample is moved to a warmer storage condition at a step."], ["TEMP", "Temperature excursion", 0, "A reading at handover is outside the range for its storage condition."], ["OVERDUE", "SLA overdue", 0, "The next step has not been signed within its target time."]];
   const body = tab === "review" ? reviewTable(pend) : tab === "resolved" ? resolvedTable(done) : excTable(rows, false);
   return '<div class="phx"><span class="hi">' + ic("alert") + '</span><div class="t"><h1>Exceptions</h1><p class="sub">Deviations detected automatically from the custody record. QC / QA investigates each one, and reviews every correction, void and closure.</p></div></div>' +
     '<section class="card"><div class="tabs pills" role="tablist">' + [["all", "All open", fl.length], ["critical", "Critical", crit.length], ["warning", "Warnings", fl.length - crit.length], ["review", "Awaiting QA review", pend.length], ["resolved", "Resolved", done.length]].map(t => '<button role="tab" data-sev="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + '<span class="n">' + t[2] + '</span></button>').join("") + '</div>' + body + '</section>' +
-    '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("info") + '</span><h2>What raises an exception</h2><span class="sub">Checked automatically on every signed entry</span></div><div class="rules r5">' +
+    '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("info") + '</span><h2>What raises an exception</h2><span class="sub">Checked automatically on every signed entry</span></div><div class="rules r6">' +
     rules.map(x => '<div class="rule ' + (x[2] ? "crit" : "warn") + '"><div class="rh"><span class="sx">' + ic(FLAGICON[x[0]]) + '</span>' + (x[2] ? '<span class="badge b-rose">Critical</span>' : '<span class="badge b-amber">Warning</span>') + '</div><b>' + x[1] + '</b><p>' + x[3] + '</p></div>').join("") + '</div></section>';
 }
