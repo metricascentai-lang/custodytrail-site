@@ -281,7 +281,7 @@
         if (s === 2) {
           Object.assign(values, { site, collectedAt: new Date(times[2] - 20 * 60000).toISOString() });
         }
-        if (s === 3) values.batchLot = "LOT-2026-" + pad(300 + Math.floor(rnd() * 600), 4);
+        if (s === 3) { rnd(); values.batchLot = "LOT-2026-" + pad(1000 + 7 * i, 4); }
         if (step.fields.includes("volume")) {
           if (s === 4 || s === 5) volume = Math.round(volume * (0.82 + rnd() * 0.1) * 10) / 10;
           if (s === 8) volume = Math.round(volume * 0.1 * 10) / 10;

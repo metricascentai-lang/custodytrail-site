@@ -94,6 +94,7 @@ function timelineEntry(e, all, sp) {
     (corr ? '<div class="data"><div><span>Field</span><b>' + esc(fieldDef(Object.keys(e.values)[0]).label) + '</b></div><div><span>Original value</span><b class="mono" style="text-decoration:line-through;color:var(--muted)">' + esc(idShown(Object.keys(e.values)[0], Object.values(e.old || {})[0])) + '</b></div><div><span>' + (() => { const rv = reviewOfEntry(sp, e.seq); return !rv ? "Proposed value" : rv.outcome === "Approved" ? "Corrected value" : "Rejected value"; })() + '</span><b class="mono">' + esc(idShown(Object.keys(e.values)[0], Object.values(e.values)[0])) + '</b></div></div><div class="rem">' + ic("info") + '<span><b>Reason:</b> ' + esc(e.reason) + '</span></div>'
       : e.step === 9 ? '<div class="hand">' + av(e.by, "sm") + '<span>Report released</span><span class="loc" title="' + esc(e.location) + '">' + ic("pin") + '<span>' + esc(e.location) + '</span></span></div>' + (data ? '<div class="data fx">' + data + '</div>' : '')
       : '<div class="hand">' + av(handFrom(e), "sm") + '<span>' + esc(uname(handFrom(e))) + '</span><span class="arrow">' + ic("arrow") + '</span>' + av(e.to, "sm") + '<span>' + esc(uname(e.to)) + '</span><span class="loc" title="' + esc(e.location) + '">' + ic("pin") + '<span>' + esc(e.location) + '</span></span></div>' + (data ? '<div class="data fx">' + data + '</div>' : '')) +
+    (e.volumeFrom !== undefined ? '<div class="rem">' + ic("flask") + '<span><b>Volume raised from ' + esc(e.volumeFrom) + ' mL</b>' + esc(e.volumeReason || "") + '</span></div>' : '') +
     (e.storageFrom ? (() => { const w = isWarming(e.storageFrom, e.values && e.values.storage); return '<div class="rem' + (w ? " dev" : "") + '">' + ic(w ? "snow" : "info") + '<span><b>Storage changed from ' + esc(e.storageFrom) + '</b>' + esc(e.storageReason || "") + '</span></div>'; })() : '') +
     (e.remarks ? (() => { const dev = e.values && e.values.temp !== undefined && e.values.temp !== "" && !tempInRange(e.values.storage, e.values.temp);
       return '<div class="rem' + (dev ? " dev" : "") + '">' + ic(dev ? "alert" : "info") + '<span><b>' + (dev ? "Deviation remark" : "Remarks") + '</b>' + esc(e.remarks) + '</span></div>'; })() : '') +
@@ -562,7 +563,8 @@ function stepView(sp) {
       '<label class="chk"><input type="radio" name="v-rcpt" value="no"><span>I do <b>not</b> have it.</span></label></fieldset>' +
       '<div id="rcpt-no" hidden><div class="alert crit">' + ic("lock") + '<span><b>You cannot record this step without the sample.</b> ' + (isTeam(sp.custodian) ? 'Find it with the ' + teamName + (selfGave ? '' : ' (last signed by ' + holder + ')') + '.' : 'Ask ' + holder + ' to hand it over to you.') + ' If it cannot be found, report it under <b>Close sample → Lost</b>.</span></div></div>' : '') +
     (fields.length ? rsec("flask", "Sample data", "Readings and details captured at this step", '<div class="fg">' + fields.map(f => inputFor(f.key === "storage" && stPrev ? Object.assign({}, f, { hint: "Carried from step " + stPrev.step + " (" + stPrev.stepName + "). Change it only if the sample was moved to another condition." }) : f, defaults[f.key])).join("") + '</div><div id="temp-warn"></div>' +
-      (stPrev && fields.some(f => f.key === "storage") ? '<div id="stor-chg" data-from="' + esc(c.storage) + '" hidden><div id="stor-msg"></div><label class="fld full"><span>Reason for the storage change <span class="req">*</span></span><textarea class="inp" id="v-storreason" placeholder="Why was the storage condition changed, and on whose instruction?"></textarea><small>At least 10 characters. It is signed with this step and shown in the custody log and the report.</small></label></div>' : ''))
+      (stPrev && fields.some(f => f.key === "storage") ? '<div id="stor-chg" data-from="' + esc(c.storage) + '" hidden><div id="stor-msg"></div><label class="fld full"><span>Reason for the storage change <span class="req">*</span></span><textarea class="inp" id="v-storreason" placeholder="Why was the storage condition changed, and on whose instruction?"></textarea><small>At least 10 characters. It is signed with this step and shown in the custody log and the report.</small></label></div>' : '') +
+      (c.volume !== undefined && fields.some(f => f.key === "volume") ? '<div id="vol-chg" data-from="' + esc(c.volume) + '" hidden><div id="vol-msg"></div><label class="fld full"><span>Reason for the higher volume <span class="req">*</span></span><textarea class="inp" id="v-volreason" placeholder="For example: cells resuspended in freezing medium"></textarea><small>At least 10 characters. It is signed with this step and shown in the custody log and the report.</small></label></div>' : ''))
       : '') +
     rsec("users", last ? "Release" : "Custody transfer", last ? "The report is released; the sample stays where it is" : "Where this step happened and who holds the sample next", '<div class="fg"><label class="fld"><span>Location of this step <span class="req">*</span></span><select class="inp" id="v-location">' + siteOptions(defaultLocation(step, sp), step.n === 2 && fieldDef("site").options && fieldDef("site").options.length ? fieldDef("site").options : null) + '</select></label>' +
       (last ? '<div class="fld"><span>Sent for release by</span><div class="inp ro">' + person(giver, urole(giver)) + '</div><small>Releasing the report does not move the sample.</small></div>'
@@ -597,6 +599,9 @@ function bindStep(spId) {
     $("#stor-msg").innerHTML = isWarming(from, to) ? '<div class="alert crit">' + ic("snow") + '<span><b>Warmer than before.</b> This sample is stored ' + esc(from) + '. Moving it to ' + esc(to) + ' means it is no longer kept frozen. Give the reason below. The step will raise a critical exception, and QC / QA must investigate before the report can be released.</span></div>'
       : '<div class="alert info">' + ic("info") + '<span><b>Storage changes</b> from ' + esc(from) + ' to ' + esc(to) + '. Give the reason below.</span></div>'; };
   { const el = $("#v-storage"); if (el) { el.addEventListener("change", sw); el.addEventListener("input", sw); } }
+  const vw = () => { const vo = $("#v-volume"), box = $("#vol-chg"); if (!vo || !box) return; const from = Number(box.dataset.from), to = Number(vo.value), up = vo.value !== "" && !isNaN(to) && to > from; box.hidden = !up; if (!up) return;
+    $("#vol-msg").innerHTML = '<div class="alert info">' + ic("flask") + '<span><b>Volume is higher than before:</b> ' + esc(from) + ' mL at the last step, ' + esc(to) + ' mL now. A sample does not grow on its own, so give the reason below.</span></div>'; };
+  { const el = $("#v-volume"); if (el) el.addEventListener("input", vw); }
   save.addEventListener("click", async () => {
     const sp = S.specimens.get(spId), step = nextStep(sp), errs = [], values = {};
     if (!step || step.n !== step0.n) { formErr(["Someone else has just signed step " + step0.n + " for this sample. Go back to the record to see the latest entry."]); return; }
@@ -608,16 +613,18 @@ function bindStep(spId) {
     fields.forEach(f => {
       let v = $("#v-" + f.key).value.trim();
       if (f.required && v === "") { errs.push(f.label + " is required."); return; } if (v === "") return;
-      if (f.type === "number") { v = Number(v); if (isNaN(v)) { errs.push(f.label + " must be a number."); return; } if (f.key === "volume" && v <= 0) errs.push("Volume must be more than 0 mL."); }
+      if (f.type === "number") { v = Number(v); if (isNaN(v)) { errs.push(f.label + " must be a number."); return; } if (f.key === "volume" && v <= 0) errs.push("Volume must be more than 0 mL."); if (f.key === "volume" && v > 1000) errs.push("A volume of " + v + " mL is not plausible for one sample. Check the unit (mL)."); if (f.key === "temp" && (v < -200 || v > 60)) errs.push("A reading of " + v + " °C is not possible for a sample in storage. Check the reading and its sign."); }
       if (f.type === "datetime") { const d = new Date(v); if (d > new Date(Date.now() + 5 * 60000)) errs.push("Collection time cannot be in the future."); else if (d < new Date(Date.parse(sp.createdAt) - 60000)) errs.push("Collection time cannot be before the sample was registered (" + fmtDT(sp.createdAt) + ")."); v = d.toISOString(); }
-      if (f.key === "batchLot") { v = v.toUpperCase(); if (!/^LOT-\d{4}-\d{3,5}$/.test(v)) errs.push("Batch / Lot number must look like LOT-2026-0412."); }
+      if (f.key === "batchLot") { v = v.toUpperCase(); if (!/^LOT-\d{4}-\d{3,5}$/.test(v)) errs.push("Batch / Lot number must look like LOT-2026-0412."); else { const o = lotOwner(v, sp.id); if (o) errs.push(v + " is already the lot number of " + o + ". Each sample has its own lot number: check the label and the batch record."); } }
       values[f.key] = v;
     });
     if (step.n === 2) { values.site = $("#v-location").value; values.collectedAt = new Date().toISOString(); }
     const remarks = $("#rem-wrap") && $("#rem-wrap").hidden ? "" : $("#v-remarks").value.trim();
-    if (values.temp !== undefined && !tempInRange(values.storage, values.temp) && remarks.length < 10) errs.push("The temperature is out of range: describe it in Deviation remark (at least 10 characters).");
+    if (values.temp !== undefined && values.temp >= -200 && values.temp <= 60 && !tempInRange(values.storage, values.temp) && remarks.length < 10) errs.push("The temperature is out of range: describe it in Deviation remark (at least 10 characters).");
     const stFrom = $("#stor-chg") ? $("#stor-chg").dataset.from : "", stChanged = !!stFrom && values.storage && values.storage !== stFrom, stWhy = stChanged ? $("#v-storreason").value.trim() : "";
     if (stChanged && stWhy.length < 10) errs.push("Give the reason for the storage change (at least 10 characters).");
+    const voFrom = $("#vol-chg") ? Number($("#vol-chg").dataset.from) : null, voUp = voFrom !== null && typeof values.volume === "number" && values.volume > voFrom, voWhy = voUp ? $("#v-volreason").value.trim() : "";
+    if (voUp && voWhy.length < 10) errs.push("Give the reason the volume is higher than at the last step (at least 10 characters).");
     if (step.n === 9) releaseBlocks(sp).forEach(b => errs.push("Release is blocked: " + b));
     if (!$("#v-labelcheck").checked) errs.push("Confirm the label matches this sample.");
     const pe = pinError(); if (pe) errs.push(pe);
@@ -625,6 +632,7 @@ function bindStep(spId) {
     const ev = { type: "STEP", step: step.n, stepName: step.name, at: new Date().toISOString(), by: S.me.id, from: sp.custodian || S.me.id, to: step.n === 9 ? (sp.custodian || S.me.id) : "team:" + STEPS[step.n].role, location: $("#v-location").value, meaning: step.meaning, values, remarks, reason: "" };
     if (notHolder) ev.received = true;
     if (stChanged) { ev.storageFrom = stFrom; ev.storageReason = stWhy; }
+    if (voUp) { ev.volumeFrom = voFrom; ev.volumeReason = voWhy; }
     const rec = await commit(sp, ev);
     if (rec) { toast("Step " + step.n + " (" + step.name + ") signed for " + sp.id + "."); location.replace("#id-" + sp.id); }
   });
@@ -652,7 +660,7 @@ function bindCorrect(spId) {
   const save = $("#dsave"); if (!save) return;
   $("#dform").addEventListener("submit", e => e.preventDefault());
   const sp0 = S.specimens.get(spId);
-  const sync = () => { const k = $("#c-field").value, v = sp0.identity[k]; $("#c-old").value = idShown(k, v); $("#c-new").innerHTML = inputFor(Object.assign({}, fieldDef(k), { label: "New value", hint: fieldDef(k).hint || "" }), k === "collectedAt" ? localDT(new Date(v)) : "", "cn-"); };
+  const sync = () => { const k = $("#c-field").value, v = sp0.identity[k]; $("#c-old").value = idShown(k, v); $("#c-new").innerHTML = inputFor(Object.assign({}, fieldDef(k), { label: "New value", hint: fieldDef(k).hint || "" }), k === "collectedAt" ? localDT(new Date(v)) : k === "batchLot" ? "LOT-" + new Date().getFullYear() + "-" : "", "cn-"); prefixCaret($("#cn-batchLot")); };
   $("#c-field").addEventListener("change", sync); sync();
   save.addEventListener("click", async () => {
     const sp = S.specimens.get(spId), k = $("#c-field").value, errs = []; let v = $("#cn-" + k).value.trim(); const reason = $("#c-reason").value.trim();
@@ -661,6 +669,7 @@ function bindCorrect(spId) {
     if ((k === "batchLot") && v) v = v.toUpperCase();
     if (v && v === sp.identity[k]) errs.push("The new value is the same as the current one.");
     if (k === "batchLot" && v && !/^LOT-\d{4}-\d{3,5}$/.test(v)) errs.push("Batch / Lot number must look like LOT-2026-0412.");
+    else if (k === "batchLot" && v && v !== sp.identity[k] && lotOwner(v, sp.id)) errs.push(v + " is already the lot number of " + lotOwner(v, sp.id) + ". Each sample has its own lot number.");
     if (pendingCorrections(sp).some(e => e.values[k] !== undefined)) errs.push(fieldDef(k).label + " already has a correction awaiting QA review.");
     if (reason.length < 20) errs.push("Give a reason of at least 20 characters.");
     const pe = pinError(); if (pe) errs.push(pe);

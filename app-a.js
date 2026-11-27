@@ -295,6 +295,8 @@ const canCorrect = () => S.canWrite && (S.me.role === "admin" || S.me.role === "
 /* An entry QA did not approve does not take effect: the sample stays active and the rejection is investigated. */
 const notApproved = (sp, seq) => (sp && sp.events || []).some(e => e.type === "REVIEW" && e.reviewOf === seq && e.outcome === "Not approved");
 const voidOf = sp => (sp && sp.events || []).find(e => e.type === "VOID" && !notApproved(sp, e.seq)) || null;
+/* Chain of identity: a lot number belongs to one sample only. */
+const lotOwner = (lot, exceptId) => { const s = allList().find(x => x.id !== exceptId && !voidOf(x) && (x.identity || {}).batchLot === lot); return s ? s.id : null; };
 /* Close: a signed CLOSE entry records that the physical sample was used up, destroyed or lost. Same rule: kept, never deleted. */
 const CLOSE_REASONS = [
   { v: "Used up in processing or testing", kind: "Used up", dev: false, witness: false, vol: true },
