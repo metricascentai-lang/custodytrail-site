@@ -131,6 +131,20 @@ function resolvedTable(rows) {
         '<td class="xact">' + (rej ? '<span class="badge b-rose">Not approved</span>' : '<span class="badge b-jade">' + ic("check") + (inv ? "Resolved" : "Approved") + '</span>') + '</td></tr>'; }).join("") + '</tbody></table></div>';
 }
 
+/* ---------- deviation references: proposed by the system, editable if the quality system issued another ---------- */
+const DEV_RE = /DEV-(\d{4})-(\d{3,5})/g;
+function nextDevRef() {
+  const yr = String(new Date().getFullYear()); let max = 0;
+  allList().forEach(s => (s.events || []).forEach(e => [e.deviation, e.remarks, e.reason, e.capa].forEach(t => String(t || "").replace(DEV_RE, (m, y, n) => { if (y === yr) max = Math.max(max, Number(n)); return m; }))));
+  return "DEV-" + yr + "-" + String(max + 1).padStart(4, "0");
+}
+/* The deviation already named when the step was signed, if any; otherwise the next free number. */
+function devRefFor(sp, f) {
+  const st = f && f.step ? (sp.events || []).find(x => x.type === "STEP" && x.step === f.step) : null;
+  const m = st && String(st.remarks || "").match(/DEV-\d{4}-\d{3,5}/);
+  return m ? { ref: m[0], note: "Taken from the remark at step " + f.step + ". Change it if your quality system uses another number." } : { ref: nextDevRef(), note: "Next free number, issued by " + APP + ". Change it if your quality system issued another." };
+}
+
 /* ---------- investigate an exception ---------- */
 const ROOT_CAUSES = ["Handover not recorded at the time", "Documentation error", "Equipment or packaging failure", "Transport or shipping delay", "Process not followed", "Other"];
 const INV_OUTCOMES = ["No impact on sample quality or identity", "Impact assessed and accepted under the deviation"];
@@ -159,7 +173,7 @@ function investigateView(sp, key) {
   const body = '<div class="alert ' + (f.sev === "critical" ? "crit" : "warn") + '">' + ic(FLAGICON[f.code] || "alert") + '<span><b>' + esc(FLAGNAME[f.code]) + '.</b> ' + flagEvidence(sp, f) + '</span></div>' +
     rsec("search", "Investigation", "Root cause, impact and the deviation record", '<div class="fg">' +
       '<label class="fld"><span>Root cause <span class="req">*</span></span><select class="inp" id="i-cause"><option value="">Select</option>' + ROOT_CAUSES.map(r => '<option>' + esc(r) + '</option>').join("") + '</select></label>' +
-      '<label class="fld"><span>Deviation reference <span class="req">*</span></span><input class="inp mono" id="i-dev" placeholder="DEV-2026-0131" autocomplete="off" spellcheck="false"></label>' +
+      (() => { const d = devRefFor(sp, f); return '<label class="fld"><span>Deviation reference <span class="req">*</span></span><input class="inp mono" id="i-dev" value="' + esc(d.ref) + '" autocomplete="off" spellcheck="false"><small>' + esc(d.note) + '</small></label>'; })() +
       '<label class="fld full"><span>Outcome <span class="req">*</span></span><select class="inp" id="i-out"><option value="">Select</option>' + INV_OUTCOMES.map(r => '<option>' + esc(r) + '</option>').join("") + '</select><small>If the sample cannot be used, do not resolve the exception: close the sample instead.' + (canClose(sp) ? ' <a href="#close-' + esc(sp.id) + '">Close ' + esc(sp.id) + '</a>' : '') + '</small></label>' +
       '<label class="fld full"><span>Investigation summary <span class="req">*</span></span><textarea class="inp" id="i-sum" placeholder="What happened, what evidence was checked, and why the sample can continue"></textarea><small>At least 30 characters.</small></label>' +
       '<label class="fld full"><span>Corrective and preventive action</span><textarea class="inp" id="i-capa" placeholder="Optional: CAPA reference or action taken"></textarea></label></div>') +

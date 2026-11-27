@@ -550,7 +550,7 @@ function stepView(sp) {
   if (!canStep(step)) return !S.canWrite ? formNotice(sp, "lock", "Read-only access", "You can view this sample but cannot sign steps in this workspace.") : formNotice(sp, "lock", "Step " + step.n + " is recorded by " + TEAM_LABEL[step.role], "You are signed in as " + ROLES[S.me.role].label + ".");
   const c = sp.condition || {}, fields = step.fields.map(fieldDef), notHolder = sp.custodian && sp.custodian !== S.me.id, id = sp.identity || {}, last = step.n === 9;
   const blocks = last ? releaseBlocks(sp) : [];
-  const defaults = { collectedAt: localDT(new Date()), site: fieldDef("site").options.includes(S.me.site) ? S.me.site : "", volume: c.volume, storage: c.storage };
+  const defaults = { collectedAt: localDT(new Date()), site: fieldDef("site").options.includes(S.me.site) ? S.me.site : "", volume: c.volume, storage: c.storage, batchLot: "LOT-" + new Date().getFullYear() + "-" };
   const lastStep = sp.events.filter(e => e.type === "STEP").pop(), giver = lastStep ? lastStep.by : sp.custodian, holder = esc(isTeam(sp.custodian) ? uname(giver) : uname(sp.custodian)), nxTeam = STEPS[step.n] ? STEPS[step.n].role : null, selfGave = isTeam(sp.custodian) && giver === S.me.id, inTeam = isTeam(sp.custodian) && teamRole(sp.custodian) === S.me.role, teamName = isTeam(sp.custodian) ? esc(uname(sp.custodian)) : '';
   const body =
     (blocks.length ? '<div class="alert crit">' + ic("lock") + '<span><b>Release is blocked</b><ul class="blk">' + blocks.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>' +
@@ -565,7 +565,7 @@ function stepView(sp) {
       (last ? '<div class="fld"><span>Sent for release by</span><div class="inp ro">' + person(giver, urole(giver)) + '</div><small>Releasing the report does not move the sample.</small></div>'
         : '<div class="fld"><span>' + (step.n === 8 ? 'Send the record for release to' : 'Hand over to') + '</span><div class="inp ro">' + person("team:" + nxTeam, urole("team:" + nxTeam)) + '</div><small>Anyone in the ' + esc(TEAM_LABEL[nxTeam]) + ' team can pick it up for step ' + (step.n + 1) + ' (' + esc(STEPS[step.n].name) + ').</small></div>') +
       '<div id="rem-wrap" class="full" hidden>' + inputFor(Object.assign({}, fieldDef("remarks"), { label: "Deviation remark", required: true, hint: "Describe the temperature deviation (at least 10 characters)" }), "") + '</div>' + '</div>' +
-      '<label class="chk"><input type="checkbox" id="v-labelcheck"><span>I scanned or read the label and it matches <b class="mono">' + esc(sp.id) + '</b>.</span></label>') +
+      (() => { const sc = S.scans.find(x => x.id === sp.id && x.ok && Date.now() - Date.parse(x.at) < 10 * 60000); return '<label class="chk"><input type="checkbox" id="v-labelcheck"' + (sc ? ' checked' : '') + '><span>I scanned or read the label and it matches <b class="mono">' + esc(sp.id) + '</b>.' + (sc ? ' <span class="faint">Ticked because you scanned this label ' + esc(ago(sc.at)) + '.</span>' : '') + '</span></label>'; })()) +
     rsec("pen", "Electronic signature", "21 CFR Part 11 signature for step " + step.n, signBlock(step.meaning));
   const nx = STEPS[step.n];
   const aside = '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("vial") + '</span><h2>Sample now</h2><span class="sub">Before this step</span></div><div class="props cond flat">' +
@@ -576,10 +576,17 @@ function stepView(sp) {
   return formShell({ key: "#step-" + sp.id, icon: "pen", title: "Record step " + step.n + ": " + esc(step.name), sub: id.sampleType || "Material not yet captured", chipLabel: "Sample", chipValue: sp.id,
     track: chainCard(sp, "Completed steps show who signed and when"), formIcon: "idcard", formTitle: "Step " + step.n + " · " + step.name, formSub: "Signed by you now", body, saveLabel: last ? "Sign and release" : "Sign and save", saveDisabled: blocks.length > 0, aside });
 }
+/* Fields that open on a fixed prefix (LOT-2026-, COI-2026-): the cursor always starts after it. */
+function prefixCaret(el) {
+  if (!el) return; const end = () => { const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} };
+  let fresh = false; el.addEventListener("focus", () => { fresh = true; end(); setTimeout(end, 0); });
+  el.addEventListener("mouseup", () => { if (fresh && el.selectionStart === el.selectionEnd) end(); fresh = false; });
+}
 function bindStep(spId) {
   const save = $("#dsave"); if (!save) return;
   $("#dform").addEventListener("submit", e => e.preventDefault());
   const step0 = nextStep(S.specimens.get(spId)), fields = step0.fields.map(fieldDef);
+  prefixCaret($("#v-batchLot"));
   const tw = () => { const st = $("#v-storage"), tp = $("#v-temp"); if (!st || !tp) return; const bad = tp.value !== "" && st.value && !tempInRange(st.value, tp.value); const r = storageRange(st.value); { const rw = $("#rem-wrap"); if (rw) rw.hidden = !bad; } $("#temp-warn").innerHTML = bad ? '<div class="alert crit">' + ic("therm") + '<span><b>Out of range.</b> ' + esc(tp.value) + ' °C is outside ' + r.min + ' to ' + r.max + ' °C for ' + esc(st.value) + '. Describe it in Deviation remark below (at least 10 characters); the entry will be flagged.</span></div>' : ""; };
   document.querySelectorAll('input[name="v-rcpt"]').forEach(r => r.addEventListener("change", () => { const no = r.value === "no" && r.checked, box = $("#rcpt-no"), sv = $("#dsave"); if (box) box.hidden = !no; if (sv) sv.disabled = no; }));
   ["#v-storage", "#v-temp"].forEach(s => { const el = $(s); if (el) el.addEventListener("input", tw); });
@@ -664,7 +671,7 @@ function voidView(sp) {
   const last = sp.events.filter(e => e.type === "STEP").pop();
   const body = '<div class="alert warn">' + ic("alert") + '<span><b>Voiding cannot be undone.</b> ' + esc(sp.id) + ' leaves active lists, queues and time limits. Nothing is deleted: every signed entry stays in the audit trail together with this void.</span></div>' +
     rsec("ban", "Reason for voiding", "Why this COI ID must not continue", '<div class="fg"><label class="fld"><span>Reason <span class="req">*</span></span><select class="inp" id="x-why"><option value="">Select</option>' + VOID_REASONS.map(r => '<option>' + esc(r) + '</option>').join("") + '</select></label>' +
-      '<label class="fld" id="x-dupw"><span>Duplicate of <span class="req">*</span></span><input class="inp mono" id="x-dup" placeholder="COI-2026-0001" autocomplete="off" spellcheck="false"><small>The COI ID that stays active.</small></label>' +
+      '<label class="fld" id="x-dupw"><span>Duplicate of <span class="req">*</span></span><input class="inp mono" id="x-dup" value="COI-2026-" placeholder="COI-2026-0001" autocomplete="off" spellcheck="false"><small>The COI ID that stays active.</small></label>' +
       '<label class="fld full"><span>Details <span class="req">*</span></span><textarea class="inp" id="x-detail" placeholder="What happened, and which source document or record confirms it?"></textarea><small>At least 20 characters. QA reviews every void.</small></label></div>' +
       '<label class="chk"><input type="checkbox" id="x-confirm"><span>I confirm <b class="mono">' + esc(sp.id) + '</b> must not continue, and that the physical sample and its label are handled under the deviation procedure.</span></label>') +
     rsec("pen", "Electronic signature", "21 CFR Part 11 signature for this void", signBlock("Voided by"));
@@ -683,6 +690,7 @@ function bindVoid(spId) {
   const save = $("#dsave"); if (!save) return;
   $("#dform").addEventListener("submit", e => e.preventDefault());
   const why = $("#x-why"), dupW = $("#x-dupw");
+  prefixCaret($("#x-dup"));
   const sync = () => { dupW.style.display = why.value === "Duplicate registration" ? "" : "none"; };
   why.addEventListener("change", sync); sync();
   save.addEventListener("click", async () => {
@@ -721,7 +729,7 @@ function closeView(sp) {
       '<label class="fld full"><span>Reason <span class="req">*</span></span><select class="inp" id="k-why"><option value="">Select</option>' + CLOSE_REASONS.map(r => '<option>' + esc(r.v) + '</option>').join("") + '</select></label>' +
       '<label class="fld" id="k-volw"><span>Volume at closure <span class="req">*</span></span><div class="unit"><input class="inp num" type="number" step="0.1" min="0" id="k-vol" value=""><em>mL</em></div><small>' + (c.volume !== undefined ? "Last recorded " + esc(c.volume) + " mL. " : "") + 'Enter 0 if nothing is left.</small></label>' +
       '<label class="fld" id="k-dispw"><span>Disposal method <span class="req">*</span></span><select class="inp" id="k-disp"><option value="">Select</option>' + DISPOSAL.map(d => '<option>' + esc(d) + '</option>').join("") + '</select></label>' +
-      '<label class="fld" id="k-devw"><span>Deviation reference <span class="req">*</span></span><input class="inp mono" id="k-dev" placeholder="DEV-2026-0131" autocomplete="off" spellcheck="false"><small>Raised under the deviation procedure.</small></label>' +
+      '<label class="fld" id="k-devw"><span>Deviation reference <span class="req">*</span></span><input class="inp mono" id="k-dev" value="' + esc(nextDevRef()) + '" autocomplete="off" spellcheck="false"><small>Next free number, issued by ' + APP + '. Change it if your quality system issued another.</small></label>' +
       '<label class="fld" id="k-witw"><span>Witnessed by <span class="req">*</span></span><select class="inp" id="k-wit"><option value="">Select</option>' + witnesses + '</select><small>A second person who saw the destruction.</small></label>' +
       '<label class="fld" id="k-wpinw"><span>Witness PIN <span class="req">*</span></span><input class="inp mono" type="password" inputmode="numeric" id="k-wpin" maxlength="8" autocomplete="off" placeholder="••••" style="max-width:180px"><small>The witness enters their own PIN to co-sign.</small></label>' +
       '<label class="fld"><span>Location <span class="req">*</span></span><select class="inp" id="k-loc">' + siteOptions(sp.location || S.me.site) + '</select></label>' +
