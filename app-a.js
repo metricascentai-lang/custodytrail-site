@@ -117,7 +117,7 @@ function flags(sp) {
 }
 const allFlags = () => { const out = []; list().forEach(s => flags(s).forEach(f => out.push({ s, f }))); return out; };
 const FLAGNAME = { CHAIN: "Record altered", CUSTODY: "Custody gap", TEMP: "Temperature excursion", WARMED: "Frozen sample warmed", OVERDUE: "SLA overdue", REVIEW: "QA review not approved" };
-const FLAGSHORT = { CHAIN: "Altered", CUSTODY: "Custody gap", TEMP: "Temp excursion", OVERDUE: "Overdue", REVIEW: "Not approved" };
+const FLAGSHORT = { CHAIN: "Altered", CUSTODY: "Custody gap", TEMP: "Temp excursion", OVERDUE: "Overdue", REVIEW: "Not approved", WARMED: "Warmed" };
 
 /* ---------- storage ---------- */
 /* Every signed write goes through commitSpecimen(sp, prevLen): it saves only if the stored record still has the
@@ -296,7 +296,7 @@ const canCorrect = () => S.canWrite && (S.me.role === "admin" || S.me.role === "
 const notApproved = (sp, seq) => (sp && sp.events || []).some(e => e.type === "REVIEW" && e.reviewOf === seq && e.outcome === "Not approved");
 const voidOf = sp => (sp && sp.events || []).find(e => e.type === "VOID" && !notApproved(sp, e.seq)) || null;
 /* Chain of identity: a lot number belongs to one sample only. */
-const lotOwner = (lot, exceptId) => { const s = allList().find(x => x.id !== exceptId && !voidOf(x) && (x.identity || {}).batchLot === lot); return s ? s.id : null; };
+const lotOwner = (lot, exceptId) => { const s = allList().find(x => x.id !== exceptId && !voidOf(x) && ((x.identity || {}).batchLot === lot || (x.events || []).some(e => e.type === "CORRECTION" && (e.values || {}).batchLot === lot && !reviewOfEntry(x, e.seq)))); return s ? s.id : null; };
 /* Close: a signed CLOSE entry records that the physical sample was used up, destroyed or lost. Same rule: kept, never deleted. */
 const CLOSE_REASONS = [
   { v: "Used up in processing or testing", kind: "Used up", dev: false, witness: false, vol: true },
@@ -316,7 +316,9 @@ const nextStep = sp => isActive(sp) ? STEPS[sp.stage] : null;
 const lastStepAt = sp => { const e = (sp.events || []).filter(x => x.type === "STEP").pop(); return e ? e.at : sp.updatedAt; };
 const slaLeft = sp => { const n = nextStep(sp); if (!n) return null; return n.slaHours - (Date.now() - Date.parse(lastStepAt(sp))) / 3600000; };
 function statusBadge(sp) {
-  const fl = flags(sp);
+  const fl = flags(sp), cl0 = closureOf(sp);
+  /* A closed or voided sample shows its closure first; an exception still open on it shows beside it. */
+  if (cl0) return '<span class="badge ' + (closeLabel(cl0) === "Lost" ? "b-amber" : "b-gray") + ' void">' + ic(cl0.type === "VOID" ? "ban" : "archive") + esc(closeLabel(cl0)) + '</span>' + (fl.length ? ' <span class="badge ' + (fl.some(f => f.sev === "critical") ? "b-rose" : "b-amber") + '"><span class="d"></span>' + esc(FLAGSHORT[(fl.find(f => f.sev === "critical") || fl[0]).code]) + '</span>' : '');
   if (fl.some(f => f.sev === "critical")) return '<span class="badge b-rose"><span class="d"></span>' + esc(FLAGSHORT[fl.find(f => f.sev === "critical").code]) + '</span>';
   if (fl.length) return '<span class="badge b-amber"><span class="d"></span>' + esc(FLAGSHORT[fl[0].code]) + '</span>';
   const cl = closureOf(sp);

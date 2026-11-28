@@ -129,7 +129,7 @@
     { v: "Room temperature", min: 15, max: 25, label: "Room temperature (15 to 25 °C)" },
     { v: "Refrigerated", min: 2, max: 8, label: "Refrigerated (2 to 8 °C)" },
     { v: "Frozen −80 °C", min: -90, max: -60, label: "Frozen (−90 to −60 °C)" },
-    { v: "Cryogenic LN₂", min: -196, max: -150, label: "Cryogenic LN₂ (≤ −150 °C)" }
+    { v: "Cryogenic LN₂", min: -196, max: -150, label: "Cryogenic LN₂ (−196 to −150 °C)" }
   ];
 
   /* The 10 configurable fields. mode "once" = identity (COI, locked after its step);
@@ -195,9 +195,10 @@
         add({ code: "REVIEW", sev: "critical", key: "REVIEW-" + e.reviewOf, step: e.step, at: e.at, text: "QA did not approve " + (t ? ({ CORRECTION: "the correction", VOID: "the void", CLOSE: "the closure" }[t.type] || "entry") : "entry") + " (entry #" + e.reviewOf + ")" });
       }
     }
-    /* A voided or closed sample is finished: custody, temperature and time limits no longer apply. */
+    /* A voided or closed sample is finished: its time limit stops. Deviations already raised stay open until
+       QC / QA investigates them; disposing of a sample never erases one. */
     const rejected = new Set(ev.filter(e => e.type === "REVIEW" && e.outcome === "Not approved").map(e => e.reviewOf));
-    if (ev.some(e => (e.type === "VOID" || e.type === "CLOSE") && !rejected.has(e.seq))) return out;
+    const finished = ev.some(e => (e.type === "VOID" || e.type === "CLOSE") && !rejected.has(e.seq));
     let prevTo = null, prevStorage = null;
     for (const e of ev) {
       if (e.type === "STEP" && e.values && e.values.storage && prevStorage && isWarming(prevStorage, e.values.storage)) {
@@ -214,7 +215,7 @@
     }
     /* The time limit runs from the last signed step, not from later corrections or reviews. */
     const lastStep = ev.filter(e => e.type === "STEP").pop();
-    if (sp.stage < 9 && lastStep) {
+    if (!finished && sp.stage < 9 && lastStep) {
       const next = STEPS[sp.stage];
       const hrs = (now - Date.parse(lastStep.at)) / 3600000;
       if (next && hrs > next.slaHours) out.push({ code: "OVERDUE", sev: "warning", at: new Date(Date.parse(lastStep.at) + next.slaHours * 3600000).toISOString(), text: next.name + " overdue by " + Math.round(hrs - next.slaHours) + " h" });

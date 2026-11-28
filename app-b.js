@@ -36,11 +36,11 @@ function detailView(sp) {
     gauge = '<div class="gauge"><div class="top2"><span class="rd">' + esc(c.temp) + '<small>°C</small></span><span class="rng"><span>Allowed range</span><b>' + r.min + ' to ' + r.max + ' °C</b></span></div><div class="scale"><div class="band" style="left:' + pos(r.min) + '%;right:' + (100 - pos(r.max)) + '%"></div><div class="mk" style="left:' + pos(Number(c.temp)) + '%"></div></div><div class="ends"><span>' + ic(/room|ambient/i.test(c.storage) ? "therm" : "snow") + esc(c.storage) + '</span></div></div>';
   }
   const lastE = sp.events[sp.events.length - 1];
-  const advice = { CUSTODY: "Release is blocked until QC / QA records an investigation.", TEMP: "QC / QA assesses product impact under the deviation procedure.", OVERDUE: "Contact the current custodian.", CHAIN: "Treat the record as compromised and escalate to QA.", REVIEW: "Release is blocked until QC / QA records an investigation.", WARMED: "Release is blocked until QC / QA assesses product impact and records an investigation." };
+  const advice = { CUSTODY: "Release is blocked until QC / QA records an investigation.", TEMP: "QC / QA assesses product impact under the deviation procedure. Release waits for the investigation.", OVERDUE: "Contact the current custodian.", CHAIN: "Treat the record as compromised and escalate to QA.", REVIEW: "Release is blocked until QC / QA records an investigation.", WARMED: "Release is blocked until QC / QA assesses product impact and records an investigation." };
   return '<div style="display:grid;gap:14px"><a class="back" href="#registry">' + ic("arrow") + 'Sample registry</a>' +
     '<div class="ph" style="align-items:flex-start"><div class="t"><div class="idhead"><h1>' + esc(sp.id) + '</h1><button class="btn ghost sm" data-copy="' + esc(sp.id) + '" title="Copy ID" aria-label="Copy ID">' + ic("copy") + '</button>' + statusBadge(sp) + '</div>' +
     '<div class="metaline"><span>' + stype(id.sampleType) + '</span><span>' + ic("clock") + 'Registered ' + esc(fmtDate(sp.createdAt)) + '</span><span>' + ic("pin") + esc(sp.location || "—") + '</span></div></div>' +
-    '<div class="acts">' + (canClose(sp) ? '<button class="btn" data-act="close" data-id="' + sp.id + '" title="Record that the sample was used up, destroyed or lost. Nothing is deleted.">' + ic("archive") + 'Close sample</button>' : '') + (canVoid() && isActive(sp) && sp.stage < 8 ? '<button class="btn danger" data-act="void" data-id="' + sp.id + '" title="Close a sample registered in error. Nothing is deleted.">' + ic("ban") + 'Void sample</button>' : '') + (canCorrect() && !cz && Object.keys(id).length ? '<button class="btn" data-act="correct" data-id="' + sp.id + '">' + ic("pen") + 'Correct field</button>' : '') + (n && canStep(n) ? '<button class="btn pri" data-act="step" data-id="' + sp.id + '">' + ic("pen") + 'Record step ' + n.n + ': ' + esc(n.name) + '</button>' : '') + '</div></div></div>' +
+    '<div class="acts">' + (canClose(sp) ? '<button class="btn" data-act="close" data-id="' + sp.id + '" title="Record that the sample was used up, destroyed or lost. Nothing is deleted.">' + ic("archive") + 'Close sample</button>' : '') + (canVoid() && isActive(sp) && sp.stage < 8 ? '<button class="btn danger" data-act="void" data-id="' + sp.id + '" title="Close a sample registered in error. Nothing is deleted.">' + ic("ban") + 'Void sample</button>' : '') + (canCorrect() && !cz && sp.stage < 9 && Object.keys(id).length ? '<button class="btn" data-act="correct" data-id="' + sp.id + '">' + ic("pen") + 'Correct field</button>' : '') + (n && canStep(n) ? '<button class="btn pri" data-act="step" data-id="' + sp.id + '">' + ic("pen") + 'Record step ' + n.n + ': ' + esc(n.name) + '</button>' : '') + '</div></div></div>' +
     (vd ? '<div class="alert void">' + ic("ban") + '<span><b>Voided.</b> ' + esc(vd.reason) + ' Voided ' + esc(fmtDT(vd.at)) + ' by ' + esc(uname(vd.by)) + ' (' + esc(urole(vd.by)) + '). No further steps can be recorded. Every signed entry stays in the audit trail.</span></div>' : '') +
     (cl ? '<div class="alert void' + (closeLabel(cl) === "Lost" ? " lost" : "") + '">' + ic("archive") + '<span><b>Closed' + (closeLabel(cl) !== "Closed" ? ' · ' + esc(closeLabel(cl)) : '') + '.</b> ' + esc(closeReasonText(cl)) + closeExtras(cl) + ' Recorded ' + esc(fmtDT(cl.at)) + ' by ' + esc(uname(cl.by)) + ' (' + esc(urole(cl.by)) + ').</span></div>' : '') +
     fl.map(f => '<div class="alert ' + (f.sev === "critical" ? "crit" : "warn") + ' withact">' + ic("alert") + '<span><b>' + esc(FLAGNAME[f.code]) + '.</b> ' + esc(f.text) + '. ' + advice[f.code] + '</span>' + (canInvestigate(f, sp) ? '<button class="btn sm" data-act="investigate" data-id="' + esc(sp.id) + '" data-key="' + esc(f.key) + '">' + ic("search") + 'Investigate</button>' : '') + '</div>').join("") + reviewBanner(sp) +
@@ -127,7 +127,7 @@ function scanLive() {
 function how(i, t, p) { return '<div class="how"><span class="ic">' + ic(i) + '</span><div><b>' + esc(t) + '</b><p>' + esc(p) + '</p></div></div>'; }
 function normalizeId(raw) {
   const t = String(raw || "").trim().toUpperCase(); if (!t) return "";
-  let m = t.match(/COI-?(\d{4})-?(\d{1,4})/); if (m) return "COI-" + m[1] + "-" + m[2].padStart(4, "0");
+  let m = t.match(/^COI-?(\d{4})-?(\d{1,4})$/); if (m) return "COI-" + m[1] + "-" + m[2].padStart(4, "0");
   m = t.match(/^(\d{4})-(\d{1,4})$/); if (m) return "COI-" + m[1] + "-" + m[2].padStart(4, "0");
   m = t.match(/^\d{1,4}$/); if (m) return "COI-2026-" + t.padStart(4, "0");
   return t;
@@ -240,7 +240,7 @@ function configView() {
   const isAdmin = S.me.role === "admin" && S.canWrite;
   S.cfgBase = S.fields.map(f => ({ key: f.key, label: f.label, required: f.required, options: f.options }));
   const typeName = f => ({ text: "Text", select: "List", number: "Number" + (f.unit ? " (" + f.unit + ")" : ""), datetime: "Date & time", textarea: "Long text" }[f.type]);
-  const controls = [["tag", "Unique identity", "One COI ID per sample, printed as QR and Code 128 and checked against the register on every scan."], ["pen", "Electronic signatures", "Each step and correction is signed with the user's PIN and a stated meaning (21 CFR 11.50, 11.200)."], ["shield", "Audit trail", "Append-only entries with time in IST, user, old and new values and reason. Each entry is sealed with the SHA-256 hash of the previous one (21 CFR 11.10(e)). Nothing is deleted: a sample registered in error is voided, and one used up, destroyed or lost is closed, each with a signed reason."], ["layers", "Sequence and role checks", "Steps are recorded in order 1 to 9, and only by the role that owns the step (21 CFR 11.10(f), (g))."], ["users", "Custody", "Each transfer names who handed over and who received. An unconfirmed transfer is flagged as a custody gap and blocks release."], ["therm", "Condition limits", "Temperature is checked against the storage condition; an out-of-range reading needs a deviation remark."]];
+  const controls = [["tag", "Unique identity", "One COI ID per sample, printed as QR and Code 128 and checked against the register on every scan."], ["pen", "Electronic signatures", "Each step and correction is signed with the user's PIN and a stated meaning (21 CFR 11.50, 11.200)."], ["shield", "Audit trail", "Append-only entries with time in IST, user, old and new values and reason. Each entry is sealed with the SHA-256 hash of the previous one (21 CFR 11.10(e)). Nothing is deleted: a sample registered in error is voided, and one used up, destroyed or lost is closed, each with a signed reason."], ["layers", "Sequence and role checks", "Steps are recorded in order 1 to 9, only by the role that owns the step or an Administrator, and the report is released by someone who signed none of steps 1 to 8 (21 CFR 11.10(f), (g))."], ["users", "Custody", "Each transfer names who handed over and who received. An unconfirmed transfer is flagged as a custody gap and blocks release."], ["therm", "Condition limits", "Temperature is checked against the storage condition; an out-of-range reading needs a deviation remark."]];
   return '<div class="phx"><span class="hi">' + ic("sliders") + '</span><div class="t"><h1>Configuration</h1><p class="sub">Data fields, users and the compliance controls in this workspace.</p></div>' + (isAdmin ? '' : '<div class="acts"><span class="badge b-gray">' + ic("lock") + 'View only</span></div>') + '</div>' +
     '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("layers") + '</span><h2>Data fields</h2><span class="sub">' + S.fields.length + ' fields per COI ID. Identity fields lock after their step; condition fields are recorded at every handover.</span></div><div class="tw"><table class="cfgf"><colgroup><col class="c-n"><col class="c-l"><col class="c-c"><col class="c-r"><col class="c-o"></colgroup><thead><tr><th>#</th><th>Label</th><th>Captured</th><th class="ctr">Required</th><th>Options</th></tr></thead><tbody>' +
     S.fields.map((f, i) => { const first = stepOfField(f.key);
@@ -431,7 +431,7 @@ function writeAllowed(sp, event) {
   if (cz) return sp.id + " is " + (cz.type === "VOID" ? "voided" : "closed") + ". No further entries can be recorded.";
   if (event.type === "CLOSE") return sp.stage >= 9 ? "A released report cannot be closed here." : !canClose(sp) ? "Only the person holding the sample, a QC / QA Reviewer or an Administrator can close it." : "";
   if (event.type === "VOID") return !canVoid() ? "Only a QC / QA Reviewer or Administrator can void a sample." : sp.stage >= 9 ? "A released report cannot be voided." : sp.stage >= 8 ? "A sample that has been administered cannot be voided. Record a correction or close it instead." : "";
-  if (event.type === "CORRECTION") return canCorrect() ? "" : "Corrections need a QC / QA Reviewer or Administrator.";
+  if (event.type === "CORRECTION") return !canCorrect() ? "Corrections need a QC / QA Reviewer or Administrator." : sp.stage >= 9 ? "The report for " + sp.id + " is released, so its identity cannot be corrected here. Raise a deviation under your quality system." : "";
   const st = STEPS[event.step - 1];
   if (!st || !canStep(st)) return "Step " + event.step + " is recorded by a " + (st ? ROLES[st.role].label : "different role") + ". You are signed in as " + ROLES[S.me.role].label + ".";
   if (event.step !== (sp.events || []).filter(e => e.type === "STEP").length + 1) return "Steps must be recorded in order. Go back to the record to see the latest entry.";
@@ -440,6 +440,7 @@ function writeAllowed(sp, event) {
 }
 async function commit(sp, event) {
   const deny = writeAllowed(sp, event); if (deny) { formErr([deny]); return null; }
+  { const lastE = sp.events[sp.events.length - 1]; if (lastE && Date.parse(event.at) < Date.parse(lastE.at) - 60000) { formErr(["This computer's clock is behind the last entry on " + sp.id + " (" + fmtDT(lastE.at) + "). Correct the clock, then sign again."]); return null; } }
   const btn = $("#dsave"); if (btn) { btn.dataset.lbl = btn.innerHTML; btn.disabled = true; btn.textContent = "Saving…"; }
   const events = sp.events.slice(); events.push(sealEvent(events, Object.assign({ account: S.account || null }, event)));
   const rec = finalize({ id: sp.id, createdAt: sp.createdAt || event.at, updatedAt: event.at, events });
@@ -506,7 +507,7 @@ function defaultLocation(step, sp) {
   if (step.n === 9) return LAB;
   if (step.n <= 5) return LAB;
   if (step.n === 6) return CRYO;
-  if (step.n === 8 && S.me.role === "receiver") return S.me.site;
+  if (step.n === 8) { const d7 = (sp.events || []).filter(e => e.type === "STEP" && e.step === 7).pop(); if (d7) return d7.location; if (S.me.role === "receiver") return S.me.site; }
   return (USERS.find(u => u.role === "receiver") || {}).site || SITES[4];
 }
 /* ---------- full-page forms: record step, audited correction ---------- */
@@ -538,10 +539,12 @@ const idShown = (k, v) => k === "collectedAt" ? fmtDT(v) : k === "site" ? siteSh
 
 /* Why a release (step 9) cannot be signed yet, shown before the form is filled. */
 function releaseBlocks(sp) {
-  const out = [], crit = flags(sp).filter(f => f.sev === "critical"), pend = pendingReviews([sp]);
+  const out = [], crit = flags(sp).filter(f => f.sev === "critical" || f.key), pend = pendingReviews([sp]);
   crit.forEach(f => out.push(FLAGNAME[f.code] + " is open. QC / QA must investigate it first (Exceptions page)."));
   pend.forEach(x => out.push(entryTitle(x.e) + " by " + (S.me && x.e.by === S.me.id ? "you" : uname(x.e.by)) + " is waiting for QA review" + (S.me && x.e.by === S.me.id ? " by another QC / QA reviewer." : ".")));
   const mineC = S.me && sp.events.some(e => e.type === "CORRECTION" && e.by === S.me.id), mineI = S.me && sp.events.some(e => e.type === "INVESTIGATION" && e.by === S.me.id);
+  const own = S.me ? [...new Set(sp.events.filter(e => e.type === "STEP" && e.step < 9 && e.by === S.me.id).map(e => e.step))] : [];
+  if (own.length) out.push("You signed step" + (own.length > 1 ? "s " + own.slice(0, -1).join(", ") + " and " + own[own.length - 1] : " " + own[0]) + " of this sample, so another QC / QA reviewer must release it.");
   if (mineC || mineI) out.push("You " + (mineC && mineI ? "corrected this record and investigated an exception on it" : mineC ? "made a correction on this record" : "investigated an exception on this record") + ", so another QC / QA reviewer must release it.");
   return out;
 }
@@ -613,18 +616,19 @@ function bindStep(spId) {
     fields.forEach(f => {
       let v = $("#v-" + f.key).value.trim();
       if (f.required && v === "") { errs.push(f.label + " is required."); return; } if (v === "") return;
-      if (f.type === "number") { v = Number(v); if (isNaN(v)) { errs.push(f.label + " must be a number."); return; } if (f.key === "volume" && v <= 0) errs.push("Volume must be more than 0 mL."); if (f.key === "volume" && v > 1000) errs.push("A volume of " + v + " mL is not plausible for one sample. Check the unit (mL)."); if (f.key === "temp" && (v < -200 || v > 60)) errs.push("A reading of " + v + " °C is not possible for a sample in storage. Check the reading and its sign."); }
+      if (f.type === "number") { v = Number(v); if (isNaN(v)) { errs.push(f.label + " must be a number."); return; } if (f.key === "volume" && v <= 0) errs.push("Volume must be more than 0 mL."); if (f.key === "volume" && v > 1000) errs.push("A volume of " + v + " mL is not plausible for one sample. Check the unit (mL)."); if (f.key === "temp" && (v < -196 || v > 60)) errs.push("A reading of " + v + " °C is not possible for a sample in storage. Check the reading and its sign."); }
       if (f.type === "datetime") { const d = new Date(v); if (d > new Date(Date.now() + 5 * 60000)) errs.push("Collection time cannot be in the future."); else if (d < new Date(Date.parse(sp.createdAt) - 60000)) errs.push("Collection time cannot be before the sample was registered (" + fmtDT(sp.createdAt) + ")."); v = d.toISOString(); }
       if (f.key === "batchLot") { v = v.toUpperCase(); if (!/^LOT-\d{4}-\d{3,5}$/.test(v)) errs.push("Batch / Lot number must look like LOT-2026-0412."); else { const o = lotOwner(v, sp.id); if (o) errs.push(v + " is already the lot number of " + o + ". Each sample has its own lot number: check the label and the batch record."); } }
       values[f.key] = v;
     });
     if (step.n === 2) { values.site = $("#v-location").value; values.collectedAt = new Date().toISOString(); }
     const remarks = $("#rem-wrap") && $("#rem-wrap").hidden ? "" : $("#v-remarks").value.trim();
-    if (values.temp !== undefined && values.temp >= -200 && values.temp <= 60 && !tempInRange(values.storage, values.temp) && remarks.length < 10) errs.push("The temperature is out of range: describe it in Deviation remark (at least 10 characters).");
+    if (values.temp !== undefined && values.temp >= -196 && values.temp <= 60 && !tempInRange(values.storage, values.temp) && remarks.length < 10) errs.push("The temperature is out of range: describe it in Deviation remark (at least 10 characters).");
     const stFrom = $("#stor-chg") ? $("#stor-chg").dataset.from : "", stChanged = !!stFrom && values.storage && values.storage !== stFrom, stWhy = stChanged ? $("#v-storreason").value.trim() : "";
     if (stChanged && stWhy.length < 10) errs.push("Give the reason for the storage change (at least 10 characters).");
     const voFrom = $("#vol-chg") ? Number($("#vol-chg").dataset.from) : null, voUp = voFrom !== null && typeof values.volume === "number" && values.volume > voFrom, voWhy = voUp ? $("#v-volreason").value.trim() : "";
     if (voUp && voWhy.length < 10) errs.push("Give the reason the volume is higher than at the last step (at least 10 characters).");
+    if (step.n === 8) { const d7 = sp.events.filter(e => e.type === "STEP" && e.step === 7).pop(); if (d7 && $("#v-location").value !== d7.location) errs.push("This sample was delivered to " + d7.location + " at step 7. Administration is recorded where it was delivered."); }
     if (step.n === 9) releaseBlocks(sp).forEach(b => errs.push("Release is blocked: " + b));
     if (!$("#v-labelcheck").checked) errs.push("Confirm the label matches this sample.");
     const pe = pinError(); if (pe) errs.push(pe);
@@ -665,7 +669,7 @@ function bindCorrect(spId) {
   save.addEventListener("click", async () => {
     const sp = S.specimens.get(spId), k = $("#c-field").value, errs = []; let v = $("#cn-" + k).value.trim(); const reason = $("#c-reason").value.trim();
     if (!v) errs.push("Enter the new value.");
-    if (k === "collectedAt" && v) { const d = new Date(v); if (d > new Date(Date.now() + 5 * 60000)) errs.push("Collection time cannot be in the future."); else if (d < new Date(Date.parse(sp.createdAt) - 60000)) errs.push("Collection time cannot be before the sample was registered."); v = d.toISOString(); }
+    if (k === "collectedAt" && v) { const d = new Date(v); if (d > new Date(Date.now() + 5 * 60000)) errs.push("Collection time cannot be in the future."); else if (d < new Date(Date.parse(sp.createdAt) - 60000)) errs.push("Collection time cannot be before the sample was registered."); else { const s2 = sp.events.find(e => e.type === "STEP" && e.step === 2); if (s2 && d > new Date(Date.parse(s2.at) + 60000)) errs.push("Collection time cannot be after step 2 (Collection) was signed, " + fmtDT(s2.at) + "."); } v = d.toISOString(); }
     if ((k === "batchLot") && v) v = v.toUpperCase();
     if (v && v === sp.identity[k]) errs.push("The new value is the same as the current one.");
     if (k === "batchLot" && v && !/^LOT-\d{4}-\d{3,5}$/.test(v)) errs.push("Batch / Lot number must look like LOT-2026-0412.");
@@ -699,7 +703,7 @@ function voidView(sp) {
     fprop("layers", "Last signed", last ? 'Step ' + last.step + ' · ' + esc(last.stepName) : "—") + fprop("clock", "Registered", esc(fmtDT(sp.createdAt))) +
     fprop("drop", "Material", stype(id.sampleType)) + '</div></section>' +
     '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("shield") + '</span><h2>What voiding does</h2></div><ul class="howl">' +
-    '<li>' + ic("check") + '<span>Removes the sample from active lists, queues, time limits and exceptions.</span></li>' +
+    '<li>' + ic("check") + '<span>Removes the sample from active lists, queues and time limits. Exceptions already open stay open until QC / QA investigates them.</span></li>' +
     '<li>' + ic("check") + '<span>Keeps every signed entry, sealed, in the audit trail.</span></li>' +
     '<li>' + ic("check") + '<span>Never reissues the COI ID. Register the correct sample as a new ID.</span></li></ul></section>';
   return formShell({ key: "#void-" + sp.id, icon: "ban", title: "Void sample", sub: "Close " + sp.id + " without deleting it" + (id.sampleType ? " · " + id.sampleType : "") + " · " + sp.stage + " of 9 steps signed", chipLabel: "Sample", chipValue: sp.id,

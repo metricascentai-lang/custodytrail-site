@@ -241,6 +241,7 @@ function bindReview(r) {
     const sp = S.specimens.get(r.id), seq = Number(r.key), t = sp.events.find(e => e.seq === seq), errs = [];
     const out = $("#q-out").value, com = $("#q-com").value.trim();
     if (!out) errs.push("Choose a decision.");
+    if (out === "Approved" && t.type === "CORRECTION" && (t.values || {}).batchLot && lotOwner(t.values.batchLot, sp.id)) errs.push(t.values.batchLot + " is now the lot number of " + lotOwner(t.values.batchLot, sp.id) + ". This correction cannot be approved: record it as not approved.");
     if (com.length < (out === "Not approved" ? 20 : 10)) errs.push(out === "Not approved" ? "Explain why it is not approved (at least 20 characters)." : "Add a comment of at least 10 characters.");
     { const pe = pinError(); if (pe) errs.push(pe); }
     formErr(errs); if (errs.length) return;
