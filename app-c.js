@@ -147,11 +147,11 @@ function devRefFor(sp, f) {
 
 /* ---------- investigate an exception ---------- */
 const ROOT_CAUSES = ["Handover not recorded at the time", "Documentation error", "Equipment or packaging failure", "Transport or shipping delay", "Process not followed", "Other"];
-const INV_OUTCOMES = ["No impact on sample quality or identity", "Impact assessed and accepted under the deviation"];
+const INV_OUTCOMES = ["No impact on sample quality or identity", "Impact assessed and accepted under the deviation", "Sample not usable: closed under the deviation"];
 function sampleNowCard(sp, sub) {
   const c = sp.condition || {}, last = sp.events.filter(e => e.type === "STEP").pop();
   return '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("vial") + '</span><h2>Sample now</h2><span class="sub">' + esc(sub) + '</span></div><div class="props cond flat">' +
-    fprop("user", "Custodian", person(sp.custodian, urole(sp.custodian))) + fprop("pin", "Location", esc(sp.location || "—")) +
+    fprop("user", "Custodian", person(sp.custodian, urole(sp.custodian, sp))) + fprop("pin", "Location", esc(sp.location || "—")) +
     fprop("layers", "Last signed", last ? 'Step ' + last.step + ' · ' + esc(last.stepName) : "—") + fprop("therm", "Condition", c.temp !== undefined ? '<span class="num">' + esc(c.temp) + ' °C</span> · ' + esc(c.storage || "") : "—") + '</div></section>';
 }
 function flagEvidence(sp, f) {
@@ -176,7 +176,7 @@ function investigateView(sp, key) {
     rsec("search", "Investigation", "Root cause, impact and the deviation record", '<div class="fg">' +
       '<label class="fld"><span>Root cause <span class="req">*</span></span><select class="inp" id="i-cause"><option value="">Select</option>' + ROOT_CAUSES.map(r => '<option>' + esc(r) + '</option>').join("") + '</select></label>' +
       (() => { const d = devRefFor(sp, f); return '<label class="fld"><span>Deviation reference <span class="req">*</span></span><input class="inp mono" id="i-dev" value="' + esc(d.ref) + '" autocomplete="off" spellcheck="false"><small>' + esc(d.note) + '</small></label>'; })() +
-      '<label class="fld full"><span>Outcome <span class="req">*</span></span><select class="inp" id="i-out"><option value="">Select</option>' + INV_OUTCOMES.map(r => '<option>' + esc(r) + '</option>').join("") + '</select><small>If the sample cannot be used, do not resolve the exception: close the sample instead.' + (canClose(sp) ? ' <a href="#close-' + esc(sp.id) + '">Close ' + esc(sp.id) + '</a>' : '') + '</small></label>' +
+      '<label class="fld full"><span>Outcome <span class="req">*</span></span><select class="inp" id="i-out"><option value="">Select</option>' + INV_OUTCOMES.map(r => '<option>' + esc(r) + '</option>').join("") + '</select><small>If the sample cannot be used, choose “Sample not usable” and close the sample as well. Closing alone does not resolve this exception.' + (canClose(sp) ? ' <a href="#close-' + esc(sp.id) + '">Close ' + esc(sp.id) + '</a>' : '') + '</small></label>' +
       '<label class="fld full"><span>Investigation summary <span class="req">*</span></span><textarea class="inp" id="i-sum" placeholder="What happened, what evidence was checked, and why the sample can continue"></textarea><small>At least 30 characters.</small></label>' +
       '<label class="fld full"><span>Corrective and preventive action</span><textarea class="inp" id="i-capa" placeholder="Optional: CAPA reference or action taken"></textarea></label></div>') +
     rsec("pen", "Electronic signature", "21 CFR Part 11 signature for this investigation", signBlock("Investigated by"));
@@ -313,7 +313,7 @@ function reportHtml(sp) {
     '<div class="rp-id"><span>COI ID</span><b>' + esc(sp.id) + '</b><em class="st-' + esc(status.toLowerCase().replace(/\s+/g, "")) + '">' + esc(status) + '</em></div></header>' +
     '<section class="rp-top"><div class="rp-grid">' + kv("Material", (id.sampleType || "") + corrected("sampleType")) + kv("Batch / Lot", (id.batchLot || "") + corrected("batchLot"), true) +
       kv("Collection site", siteShort(id.site)) + kv("Collected", id.collectedAt ? fmtDT(id.collectedAt) : "") + kv("Registered", fmtDT(sp.createdAt)) + kv("Steps signed", sp.stage + " of 9") +
-      kv(cz ? "Last custodian" : "Current custodian", sp.stage === 9 && !cz ? "None · report released" : uname(sp.custodian) + (sp.custodian ? " · " + urole(sp.custodian) : "")) + kv("Location", siteShort(sp.location)) + kv("Condition", cond(c)) + kv("Exceptions and QA", (fl.length ? fl.map(f => FLAGNAME[f.code]).join(", ") : "No open exceptions") + (pendingReviews([sp]).length ? " · " + pendingReviews([sp]).length + " awaiting QA review" : "")) + '</div>' +
+      kv(cz ? "Last custodian" : "Current custodian", sp.stage === 9 && !cz ? "None · report released" : uname(sp.custodian) + (sp.custodian ? " · " + urole(sp.custodian, sp) : "")) + kv("Location", siteShort(sp.location)) + kv("Condition", cond(c)) + kv("Exceptions and QA", (fl.length ? fl.map(f => FLAGNAME[f.code]).join(", ") : "No open exceptions") + (pendingReviews([sp]).length ? " · " + pendingReviews([sp]).length + " awaiting QA review" : "")) + '</div>' +
       '<div class="rp-codes">' + qrSvg(sp.id) + '<svg data-barcode="' + esc(sp.id) + '"></svg></div></section>' +
     '<h2>1. Chain of custody</h2><table class="rp-t"><thead><tr><th class="n">Step</th><th>Activity and e-signature</th><th>Date and time (IST)</th><th>Custody handover and location</th><th>Condition</th><th>Seal</th></tr></thead><tbody>' + stepRows + '</tbody></table>' +
     (sp.stage < 9 && !cz ? '<p class="rp-note">' + (sp.stage === 8 ? 'Step 9 is not yet signed.' : 'Steps ' + (sp.stage + 1) + ' to 9 are not yet signed.') + '</p>' : cz ? '<p class="rp-note">' + (cz.type === "VOID" ? 'Voided' : 'Closed') + ' after step ' + sp.stage + ' on ' + esc(fmtDT(cz.at)) + '. No further steps can be recorded.</p>' : '') +

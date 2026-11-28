@@ -83,7 +83,10 @@ const teamAtSite = (sp, u) => { const at = n => { const e = (sp.events || []).fi
   return u.role === "collector" ? at(1) === u.site : u.role === "receiver" ? at(7) === u.site : true; };
 const holds = (sp, u) => !!sp && !!u && (sp.custodian === u.id || (isTeam(sp.custodian) && teamRole(sp.custodian) === u.role && teamAtSite(sp, u)));
 const uname = id => UMAP[id] ? UMAP[id].name : isTeam(id) ? (TEAM_LABEL[teamRole(id)] || "Team") : "Unrecorded handler";
-const urole = id => UMAP[id] ? ROLES[UMAP[id].role].label : isTeam(id) ? "Team · " + USERS.filter(u => u.role === teamRole(id)).length + " people" : "Not a registered user";
+const urole = (id, sp) => { if (UMAP[id]) return ROLES[UMAP[id].role].label; if (!isTeam(id)) return "Not a registered user";
+  const role = teamRole(id), at = sp && (role === "collector" ? stepLoc(sp, 1) : role === "receiver" ? stepLoc(sp, 7) : null);
+  const n = USERS.filter(u => u.role === role && (!at || u.site === at)).length;
+  return "Team · " + n + (n === 1 ? " person" : " people") + (at ? " at " + siteShort(at) : ""); };
 const initials = n => n.replace(/^Dr\.\s*/, "").split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase();
 const avc = id => UMAP[id] ? "av" + (Number(id.slice(1)) % 6) : isTeam(id) ? "av" + (Object.keys(TEAM_LABEL).indexOf(teamRole(id)) % 6) : "x";
 const av = (id, size) => '<span class="av ' + (size || "") + ' ' + avc(id) + '" title="' + esc(uname(id)) + '">' + (UMAP[id] ? esc(initials(uname(id))) : isTeam(id) ? ({ collector: "CO", labtech: "LT", courier: "CR", receiver: "SR", qa: "QA", admin: "AD" }[teamRole(id)] || "T") : "?") + '</span>';

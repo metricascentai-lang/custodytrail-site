@@ -110,7 +110,7 @@
       fields: ["storage", "temp"] },
     { n: 7, key: "delivery", name: "Delivery", role: "courier", meaning: "Delivered by", slaHours: 24,
       fields: ["storage", "temp"] },
-    { n: 8, key: "administration", name: "Administration / Use", role: "receiver", meaning: "Administered by", slaHours: 48,
+    { n: 8, key: "administration", name: "Administration / Use", role: "receiver", meaning: "Administered or used by", slaHours: 48,
       fields: ["volume", "storage", "temp"] },
     { n: 9, key: "report", name: "Report", role: "qa", meaning: "Reviewed and released by", slaHours: 72,
       fields: [] }
@@ -248,9 +248,11 @@
     for (let i = 0; i < 100; i++) {
       const id = "COI-2026-" + pad(i + 1, 4);
       const stage = plan[i];
-      const storage = pick(["Refrigerated", "Frozen −80 °C", "Frozen −80 °C", "Cryogenic LN₂", "Room temperature"]);
-      const r = storageRange(storage);
+      pick(["Refrigerated", "Frozen −80 °C", "Frozen −80 °C", "Cryogenic LN₂", "Room temperature"]); /* drawn but unused: keeps the demo data stable */
       const sampleType = pick(DEFAULT_FIELDS.find(f => f.key === "sampleType").options);
+      /* Long-term storage by material: cells in liquid nitrogen, plasma, serum and tissue at −80 °C, whole blood refrigerated. */
+      const storage = { "Whole blood": "Refrigerated", "Plasma": "Frozen −80 °C", "Serum": "Frozen −80 °C", "PBMC": "Cryogenic LN₂", "Leukapheresis": "Cryogenic LN₂", "Tissue biopsy": "Frozen −80 °C" }[sampleType] || "Frozen −80 °C";
+      const r = storageRange(storage);
       const container = sampleType === "Leukapheresis" ? "Blood bag 300 mL" : sampleType === "Tissue biopsy" ? "Sterile container 50 mL" : pick(["EDTA tube 10 mL", "Heparin tube 6 mL"]);
       const collStorage = sampleType === "Leukapheresis" || sampleType === "Tissue biopsy" ? "Refrigerated" : "Room temperature";
       const site = pick(["Hinjawadi Collection Centre, Pune", "Kothrud Collection Centre, Pune"]);
@@ -315,7 +317,7 @@
     }
     // Scenario 1: temperature excursion during transport (a -80 °C item read at -52.4 °C)
     reseal(take(7), ev => {
-      if (ev.values.storage && ev.step >= 3) { ev.values.storage = "Frozen −80 °C"; ev.values.temp = -78.5; }
+      if (ev.values.storage && ev.step >= 3) { ev.values.storage = "Frozen −80 °C"; ev.values.temp = [-79.2, -78.1, -77.4, -78.8, -79.6, -78.3, -77.9][ev.step % 7]; }
       if (ev.step === 6) { ev.values.temp = -52.4; ev.remarks = "Dry-ice top-up delayed 3 h at transit hub. Deviation DEV-2026-0118 raised."; }
     });
     // Scenario 2: custody gap (step 5 done by someone who never received the sample)
