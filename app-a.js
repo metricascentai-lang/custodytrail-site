@@ -116,6 +116,10 @@ function flags(sp) {
   const v = flagsFor(sp, Date.now()); flagsMemo.set(sp.id, { key, v }); return v;
 }
 const allFlags = () => { const out = []; list().forEach(s => flags(s).forEach(f => out.push({ s, f }))); return out; };
+/* QC / QA and Administrators act on every exception. Anyone else sees exceptions on samples they handled for information,
+   and acts only on a sample that waits at their team's step or is in their hands. */
+const needsMe = sp => { if (fullAccess()) return true; const n = nextStep(sp); return (!!n && n.role === S.me.role) || holds(sp, S.me); };
+const actionFlags = () => allFlags().filter(x => needsMe(x.s));
 const FLAGNAME = { CHAIN: "Record altered", CUSTODY: "Custody gap", TEMP: "Temperature excursion", WARMED: "Frozen sample warmed", OVERDUE: "SLA overdue", REVIEW: "QA review not approved" };
 const FLAGSHORT = { CHAIN: "Altered", CUSTODY: "Custody gap", TEMP: "Temp excursion", OVERDUE: "Overdue", REVIEW: "Not approved", WARMED: "Warmed" };
 
@@ -193,7 +197,7 @@ function render() {
   S.regRerender = false;
   const active = ["detail", "register", "step", "correct", "void", "close", "report"].includes(r.view) ? "registry" : ["investigate", "review"].includes(r.view) ? "exceptions" : r.view;
   const sp = ["detail", "step", "correct", "void", "close", "report", "investigate", "review"].includes(r.view) ? S.specimens.get(r.id) : null;
-  const excN = S.loaded ? allFlags().length : 0;
+  const excN = S.loaded ? actionFlags().length : 0;
   const activeN = list().filter(isActive).length;
   const focusId = document.activeElement && document.activeElement.id;
   const caret = focusId && document.activeElement.selectionStart;
@@ -203,7 +207,7 @@ function render() {
     '<a class="brandlock show-sm" href="#overview" aria-label="' + APP + ' home">' + logoMark() + '<span class="ws-name">' + APP + '</span></a>' + crumbs +
     '<label class="search">' + ic("search") + '<input id="gsearch" placeholder="Find a COI ID or scan a label" autocomplete="off" spellcheck="false" aria-label="Find a COI ID"><kbd>/</kbd></label>' +
     '<div class="clock" id="clock">' + clockHtml() + '</div>' +
-    '<button class="iconbtn" data-go="exceptions" title="' + excN + ' open exception' + (excN === 1 ? '' : 's') + '" aria-label="Open exceptions">' + ic("bell") + (excN ? '<span class="pip">' + excN + '</span>' : '') + '</button>' +
+    '<button class="iconbtn" data-go="exceptions" title="' + excN + ' open exception' + (excN === 1 ? '' : 's') + (fullAccess() ? '' : ' needing your action') + '" aria-label="Open exceptions">' + ic("bell") + (excN ? '<span class="pip">' + excN + '</span>' : '') + '</button>' +
     '<button class="iconbtn show-sm" data-act="signout" title="Sign out" aria-label="Sign out">' + ic("out") + '</button>' +
     '</header><main class="page">' + bodyFor(r, sp) + '</main></div></div>' + tabbar(active, excN);
   bindCommon(); bindView(r);
@@ -389,7 +393,7 @@ function overviewView() {
     '<section class="kgrid">' +
     kpi("vial", "Active samples", active.length, "of " + all.length + " registered" + (all.length - live.length ? " · " + (all.length - live.length) + " closed" : ""), "New registrations, last 14 days", '<div class="viz" style="color:var(--ok-bar)">' + spark(days.map(d => regBy[d])) + '</div>') +
     kpi("check", "Reports released", released.length, rel14 + " in last 14 days", "Signed off by QC / QA", '<div class="viz" style="color:color-mix(in srgb, var(--ok-bar) 45%, var(--faint))">' + spark(days.map(d => relBy[d])) + '</div>') +
-    kpi("alert", "Open exceptions", fl.length, crit + " critical · " + (fl.length - crit) + " warning", fl.some(x => x.f.code === "CHAIN") ? "Escalate to QA" : fl.some(x => x.f.key) ? "Investigation required" : fl.length ? "Follow up with the custodian" : "All chains complete", fl.length ? bar([[crit, "var(--rose)"], [fl.length - crit, "var(--amber-bar)"]]) : bar([[1, "var(--jade)"]]), fl.length ? "var(--rose-text)" : "var(--jade-text)") +
+    kpi("alert", "Open exceptions", fl.length, crit + " critical · " + (fl.length - crit) + " warning", !fullAccess() ? (fl.length ? (fl.filter(x => needsMe(x.s)).length ? fl.filter(x => needsMe(x.s)).length + " waiting at your steps" : "None need your action · QC / QA follows up") : "All chains complete") : fl.some(x => x.f.code === "CHAIN") ? "Escalate to QA" : fl.some(x => x.f.key) ? "Investigation required" : fl.length ? "Follow up with the custodian" : "All chains complete", fl.length ? bar([[crit, "var(--rose)"], [fl.length - crit, "var(--amber-bar)"]]) : bar([[1, "var(--jade)"]]), fl.length ? "var(--rose-text)" : "var(--jade-text)") +
     kpi("shield", "Audit chain integrity", pctV + "%", verified + " of " + all.length + " verified", "SHA-256 seal check, run now", bar([[verified, "var(--ok-bar)"]].concat(all.length - verified ? [[all.length - verified, "var(--rose)"]] : [])), verified === all.length ? "var(--jade-text)" : "var(--rose-text)") +
     '</section>' +
     '<section class="card"><div class="ch wave"><span class="hi">' + ic("chain") + '</span><h2>Chain of custody</h2><span class="sub">Samples by last completed step · red marks samples with an open exception</span></div><div class="chain">' +
@@ -488,6 +492,7 @@ function exceptionsView() {
   const rules = [["CUSTODY", "Custody gap", 1, "A step is signed by someone who never received the sample from the previous custodian."], ["CHAIN", "Record altered", 1, "An audit entry no longer matches its SHA-256 seal."], ["REVIEW", "QA review not approved", 1, "QC / QA did not approve a correction, void or closure."], ["WARMED", "Frozen sample warmed", 1, "A frozen sample is moved to a warmer storage condition at a step."], ["TEMP", "Temperature excursion", 0, "A reading at handover is outside the range for its storage condition."], ["OVERDUE", "SLA overdue", 0, "The next step has not been signed within its target time."]];
   const body = tab === "review" ? reviewTable(pend) : tab === "resolved" ? resolvedTable(done) : excTable(rows, false);
   return '<div class="phx"><span class="hi">' + ic("alert") + '</span><div class="t"><h1>Exceptions</h1><p class="sub">Deviations detected automatically from the custody record. QC / QA investigates each one, and reviews every correction, void and closure.</p></div></div>' +
+    (fullAccess() ? '' : (() => { const mine = fl.filter(x => needsMe(x.s)).length; return '<div class="alert info">' + ic("info") + '<span>You see exceptions on samples you have handled, for information. ' + (mine ? '<b>' + mine + ' ' + (mine === 1 ? 'is' : 'are') + ' waiting at your team\'s step</b> and need' + (mine === 1 ? 's' : '') + ' your action.' : '<b>None need your action.</b>') + ' QC / QA follows up every exception.</span></div>'; })()) +
     '<section class="card"><div class="tabs pills" role="tablist">' + [["all", "All open", fl.length], ["critical", "Critical", crit.length], ["warning", "Warnings", fl.length - crit.length], ["review", "Awaiting QA review", pend.length], ["resolved", "Resolved", done.length]].map(t => '<button role="tab" data-sev="' + t[0] + '" class="' + (tab === t[0] ? "on" : "") + '">' + t[1] + '<span class="n">' + t[2] + '</span></button>').join("") + '</div>' + body + '</section>' +
     '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("info") + '</span><h2>What raises an exception</h2><span class="sub">Checked automatically on every signed entry</span></div><div class="rules r6">' +
     rules.map(x => '<div class="rule ' + (x[2] ? "crit" : "warn") + '"><div class="rh"><span class="sx">' + ic(FLAGICON[x[0]]) + '</span>' + (x[2] ? '<span class="badge b-rose">Critical</span>' : '<span class="badge b-amber">Warning</span>') + '</div><b>' + x[1] + '</b><p>' + x[3] + '</p></div>').join("") + '</div></section>';
