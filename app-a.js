@@ -78,7 +78,10 @@ const isTeam = id => typeof id === "string" && id.startsWith("team:");
 const teamRole = id => isTeam(id) ? id.slice(5) : null;
 /* Who handed the sample over at a step: the signer, when it was taken from a team. */
 const handFrom = e => isTeam(e.from) ? e.by : e.from;
-const holds = (sp, u) => !!sp && !!u && (sp.custodian === u.id || (isTeam(sp.custodian) && teamRole(sp.custodian) === u.role));
+/* A site-bound team (Collectors, Site Receivers) holds a sample only at its own site. */
+const teamAtSite = (sp, u) => { const at = n => { const e = (sp.events || []).find(x => x.type === "STEP" && x.step === n); return e ? e.location : null; };
+  return u.role === "collector" ? at(1) === u.site : u.role === "receiver" ? at(7) === u.site : true; };
+const holds = (sp, u) => !!sp && !!u && (sp.custodian === u.id || (isTeam(sp.custodian) && teamRole(sp.custodian) === u.role && teamAtSite(sp, u)));
 const uname = id => UMAP[id] ? UMAP[id].name : isTeam(id) ? (TEAM_LABEL[teamRole(id)] || "Team") : "Unrecorded handler";
 const urole = id => UMAP[id] ? ROLES[UMAP[id].role].label : isTeam(id) ? "Team · " + USERS.filter(u => u.role === teamRole(id)).length + " people" : "Not a registered user";
 const initials = n => n.replace(/^Dr\.\s*/, "").split(/\s+/).map(x => x[0]).slice(0, 2).join("").toUpperCase();
@@ -105,8 +108,12 @@ const allList = () => Array.from(S.specimens.values()).sort((a, b) => a.id.local
 /* Role scope: QC/QA and administrators see every sample. Every other user sees a sample only while it waits at
    one of their role's steps, while they hold it, or if they personally signed one of its steps (their own history). */
 const fullAccess = () => S.me && (S.me.role === "admin" || S.me.role === "qa");
+/* Collectors work at one collection centre and Site Receivers at one clinical site: each acts only on samples there. */
+const stepLoc = (sp, n) => { const e = (sp && sp.events || []).find(x => x.type === "STEP" && x.step === n); return e ? e.location : null; };
+const siteOk = (sp, step) => { if (!S.me || !step) return false; if (S.me.role === "collector" && step.role === "collector" && step.n === 2) return stepLoc(sp, 1) === S.me.site;
+  if (S.me.role === "receiver" && step.role === "receiver") return stepLoc(sp, 7) === S.me.site; return true; };
 const inScope = sp => { if (!sp || !S.me) return false; if (fullAccess()) return true; const n = nextStep(sp);
-  return (n && n.role === S.me.role) || holds(sp, S.me) || sp.events.some(e => e.type === "STEP" && e.by === S.me.id); };
+  return (n && n.role === S.me.role && siteOk(sp, n)) || holds(sp, S.me) || sp.events.some(e => e.type === "STEP" && e.by === S.me.id); };
 const list = () => allList().filter(inScope);
 const flagsMemo = new Map();
 function flags(sp) {
@@ -118,7 +125,8 @@ function flags(sp) {
 const allFlags = () => { const out = []; list().forEach(s => flags(s).forEach(f => out.push({ s, f }))); return out; };
 /* QC / QA and Administrators act on every exception. Anyone else sees exceptions on samples they handled for information,
    and acts only on a sample that waits at their team's step or is in their hands. */
-const needsMe = sp => { if (fullAccess()) return true; const n = nextStep(sp); return (!!n && n.role === S.me.role) || holds(sp, S.me); };
+const needsMe = sp => { if (fullAccess()) return true; const n = nextStep(sp); return !!n && n.role === S.me.role && siteOk(sp, n); };
+const canDo = (sp, n) => canStep(n) && siteOk(sp, n);
 const actionFlags = () => allFlags().filter(x => needsMe(x.s));
 const FLAGNAME = { CHAIN: "Record altered", CUSTODY: "Custody gap", TEMP: "Temperature excursion", WARMED: "Frozen sample warmed", OVERDUE: "SLA overdue", REVIEW: "QA review not approved" };
 const FLAGSHORT = { CHAIN: "Altered", CUSTODY: "Custody gap", TEMP: "Temp excursion", OVERDUE: "Overdue", REVIEW: "Not approved", WARMED: "Warmed" };

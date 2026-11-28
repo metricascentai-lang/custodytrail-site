@@ -295,7 +295,7 @@
         }
         const ev = {
           type: "STEP", step: s, stepName: step.name, at: new Date(times[s]).toISOString(),
-          by: performer[s].id, from: custodian || performer[s].id, to: s === 9 ? (custodian || performer[s].id) : "team:" + STEPS[s].role,
+          by: performer[s].id, from: custodian || performer[s].id, to: s === 9 ? (custodian || performer[s].id) : s === 8 ? "team:receiver" : "team:" + STEPS[s].role,
           location: locationFor[s], meaning: step.meaning, values, remarks: "", reason: "", account: null
         };
         events.push(sealEvent(events, ev));
