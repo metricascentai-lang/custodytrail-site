@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="description" content="CustodyTrail prototype: chain of identity and chain of custody for every sample.">
 <meta name="theme-color" content="#013C34">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23013C34'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='%23DCFCCA' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M7 3c0 5 10 6 10 11s-6 5.5-10 7'/%3E%3Cpath d='M17 3c0 5-10 6-10 11'/%3E%3Cpath d='M8.6 6.5h6.8M8 11h8M9.5 17.5h5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23DCFCCA'/%3E%3Cg transform='translate(5 5) scale(.917)' fill='none' stroke='%23013C34' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/g%3E%3C/svg%3E">
 <title>CustodyTrail</title>
 </head>
 <body>
@@ -1196,6 +1196,13 @@ table.cfgh .ov { color: var(--muted); text-decoration: line-through; }
   .tcard .data.fx { grid-template-columns: minmax(0, 1fr); }
   .nextband .nb-r { flex-basis: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 }
+
+/* Brand lockup (Dec 2026): mint tile with the dark chain-link mark, a thin divider, then the name. */
+.logo, .sbrand .logo, .lbmark .logo, .brandlock .logo { background: #DCFCCA !important; color: #013C34 !important; box-shadow: none !important; border-radius: 24% !important; }
+.logo svg { width: 62%; height: 62%; stroke-width: 2.4; stroke-linejoin: round; }
+.sbrand > span:last-child { border-left: 1.5px solid rgba(220,252,202,.45); padding-left: 12px; }
+.lbrand > div { border-left: 2px solid rgba(220,252,202,.55); padding-left: 18px; }
+.brandlock > .ws-name { border-left: 1.5px solid rgba(1,60,52,.35); padding-left: 10px; }
 </style>
 
 <div id="root"></div>
