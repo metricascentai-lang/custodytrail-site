@@ -84,6 +84,11 @@ function timelineEntry(e, all, sp) {
     '<div class="by">' + av(e.by, "sm") + '<span>' + esc(meaningOf(e)) + ' <b>' + esc(uname(e.by)) + '</b> · ' + esc(urole(e.by)) + '</span></div>' +
     '<div class="rem">' + ic("info") + '<span><b>Reason</b>' + esc(e.reason) + '</span></div>' +
     '<div class="sig"><span class="ok"><i class="okc">' + ic("check") + '</i>E-signature verified</span><span class="hs">' + ic("link") + '<span class="seal mono" title="' + esc(e.hash) + '">' + esc(e.hash.slice(0, 20)) + '…</span></span></div></div></div>';
+  if (e.type === "MISSING") return '<div class="te gap"><span class="o">' + ic("alert") + '</span><div class="tcard"><div class="hd"><h3>Step ' + e.step + ' · ' + esc(e.stepName) + '</h3><span class="seq">#' + e.seq + '</span><span class="badge b-rose">Not received</span> <time datetime="' + esc(e.at) + '">' + ic("cal") + esc(fmtDT(e.at)) + '</time></div>' +
+    '<div class="by">' + av(e.by, "sm") + '<span>' + esc(meaningOf(e)) + ' <b>' + esc(uname(e.by)) + '</b> · ' + esc(urole(e.by)) + '</span></div>' +
+    '<div class="hand">' + av(e.from, "sm") + '<span>Expected from ' + esc(uname(e.from)) + '</span><span class="loc" title="' + esc(e.location) + '">' + ic("pin") + '<span>' + esc(e.location) + '</span></span></div>' +
+    '<div class="rem dev">' + ic("alert") + '<span><b>What was checked</b>' + esc(e.reason) + '</span></div>' +
+    '<div class="sig"><span class="ok"><i class="okc">' + ic("check") + '</i>E-signature verified</span><span class="hs">' + ic("link") + '<span class="seal mono" title="' + esc(e.hash) + '">' + esc(e.hash.slice(0, 20)) + '…</span></span></div></div></div>';
   const corr = e.type === "CORRECTION";
   const idx = all.indexOf(e); const prev = all.slice(0, idx).filter(x => x.type === "STEP").pop();
   const gap = isGap(e, prev);
@@ -159,7 +164,7 @@ async function decodeImage(file) {
 function auditRows() {
   const q = S.auditQ.trim().toLowerCase(), st = S.auditStep || "all"; const out = [];
   list().forEach(s => s.events.forEach(e => out.push({ s, e })));
-  return out.filter(x => (S.auditType === "all" || (S.auditType === "closed" ? (x.e.type === "VOID" || x.e.type === "CLOSE") : S.auditType === "review" ? (x.e.type === "INVESTIGATION" || x.e.type === "REVIEW") : x.e.type === { corr: "CORRECTION", step: "STEP" }[S.auditType])) && (st === "all" || String(x.e.step) === st) && (!q || [x.s.id, (x.s.identity || {}).sampleType, uname(x.e.by), x.e.stepName, x.e.location, x.e.hash].join(" ").toLowerCase().includes(q))).sort((a, b) => b.e.at.localeCompare(a.e.at));
+  return out.filter(x => (S.auditType === "all" || (S.auditType === "closed" ? (x.e.type === "VOID" || x.e.type === "CLOSE") : S.auditType === "review" ? (x.e.type === "INVESTIGATION" || x.e.type === "REVIEW") : S.auditType === "step" ? (x.e.type === "STEP" || x.e.type === "MISSING") : x.e.type === { corr: "CORRECTION" }[S.auditType])) && (st === "all" || String(x.e.step) === st) && (!q || [x.s.id, (x.s.identity || {}).sampleType, uname(x.e.by), x.e.stepName, x.e.location, x.e.hash].join(" ").toLowerCase().includes(q))).sort((a, b) => b.e.at.localeCompare(a.e.at));
 }
 function auditView() {
   const all = list(), evs = all.flatMap(s => s.events), total = evs.length, corr = evs.filter(e => e.type === "CORRECTION").length, voids = evs.filter(e => e.type === "VOID" || e.type === "CLOSE").length, reviews = evs.filter(e => e.type === "INVESTIGATION" || e.type === "REVIEW").length;
@@ -181,6 +186,12 @@ function auditTable() {
       let head = "";
       if (k !== last) { last = k; head = '<tr class="aday"><td colspan="6"><b>' + (k === today ? "Today" : k === yest ? "Yesterday" : esc(new Date(e.at).toLocaleDateString("en-GB", { timeZone: TZ, weekday: "long" }))) + '</b><span>' + esc(k) + '</span><span class="adn">' + perDay[k] + ' entr' + (perDay[k] === 1 ? "y" : "ies") + '</span></td></tr>'; }
       if (e.type === "INVESTIGATION" || e.type === "REVIEW") return head + auditQaRow(x);
+      if (e.type === "MISSING") return head + '<tr class="rowlink" data-open="' + x.s.id + '"><td class="a-time"><b>' + esc(new Date(e.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false })) + '</b><span>IST</span></td>' +
+        '<td class="idcell"><b>' + esc(x.s.id) + '</b><span>' + esc(materialAt(x.s, e.seq)) + '</span></td>' +
+        '<td class="a-entry"><div class="aen"><span class="asn v">' + ic("alert") + '</span><div><b>Not received</b><span>Step ' + e.step + ' · ' + esc(e.stepName) + ', not signed</span></div></div></td>' +
+        '<td class="a-by">' + person(e.by, urole(e.by)) + '</td>' +
+        '<td class="a-xfer"><div class="xf">Expected from ' + esc(uname(e.from)) + ' <span class="badge b-rose">Not received</span></div><div class="xl"><span title="' + esc(e.reason) + '">' + esc(e.reason) + '</span></div></td>' +
+        '<td class="a-seal"><span class="sealok" title="SHA-256 ' + esc(e.hash) + '">' + ic("check") + '<span>' + esc(e.hash.slice(0, 8)) + '</span></span></td></tr>';
       const fk = corr ? Object.keys(e.values)[0] : null;
       return head + '<tr class="rowlink" data-open="' + x.s.id + '"><td class="a-time"><b>' + esc(new Date(e.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false })) + '</b><span>IST</span></td>' +
         '<td class="idcell"><b>' + esc(x.s.id) + '</b><span>' + esc(materialAt(x.s, e.seq)) + '</span></td>' +
@@ -431,6 +442,7 @@ function writeAllowed(sp, event) {
   if (cz) return sp.id + " is " + (cz.type === "VOID" ? "voided" : "closed") + ". No further entries can be recorded.";
   if (event.type === "CLOSE") return sp.stage >= 9 ? "A released report cannot be closed here." : !canClose(sp) ? "Only the person holding the sample, a QC / QA Reviewer or an Administrator can close it." : "";
   if (event.type === "VOID") return !canVoid() ? "Only a QC / QA Reviewer or Administrator can void a sample." : sp.stage >= 9 ? "A released report cannot be voided." : sp.stage >= 8 ? "A sample that has been administered cannot be voided. Record a correction or close it instead." : "";
+  if (event.type === "MISSING" && flagsFor(sp, Date.now()).some(f => /^MISSING-/.test(f.key || "") && f.step === event.step)) return "A not-received report for step " + event.step + " is already open on " + sp.id + ". QC / QA is investigating it.";
   if (event.type === "CORRECTION") return !canCorrect() ? "Corrections need a QC / QA Reviewer or Administrator." : sp.stage >= 9 ? "The report for " + sp.id + " is released, so its identity cannot be corrected here. Raise a deviation under your quality system." : "";
   const st = STEPS[event.step - 1];
   if (st && canStep(st) && !siteOk(sp, st)) return "Step " + st.n + " is recorded by the " + TEAM_LABEL[st.role] + " at " + (st.n === 2 ? stepLoc(sp, 1) : stepLoc(sp, 7)) + ".";
@@ -576,7 +588,9 @@ function stepView(sp) {
     (notHolder && !last ? '<div class="alert warn">' + ic("users") + '<span><b>Custody handover.</b> ' + (step.n === 2 && selfGave ? 'You registered this sample and printed its label. Confirm you have the labelled container before you collect.' : selfGave ? 'You signed step ' + lastStep.step + ' and passed this sample to the ' + teamName + '. ' + (inTeam ? 'Confirm you still have it.' : 'Confirm it is back with you.') : step.n === 2 ? holder + ' registered this sample and printed its label. Confirm you have the labelled container before you collect.' : isTeam(sp.custodian) ? holder + ' handed this sample to the ' + esc(uname(sp.custodian)) + '. Confirm you have it.' : 'This sample is with ' + holder + ' (' + esc(urole(sp.custodian, sp)) + '). Confirm you received it.') + '</span></div>' +
       '<fieldset class="rcpt"><legend>Receipt <span class="req">*</span></legend><label class="chk"><input type="radio" name="v-rcpt" value="yes"><span>' + (step.n === 2 && selfGave ? 'I have the labelled container for <b class="mono">' + esc(sp.id) + '</b>.' : selfGave ? (inTeam ? 'I still have this sample, with its label intact.' : 'I have this sample back from the ' + teamName + ', with its label intact.') : step.n === 2 ? 'I have the labelled container for <b class="mono">' + esc(sp.id) + '</b>, registered by <b>' + holder + '</b>.' : 'I have this sample, handed over by <b>' + holder + '</b>, with its label intact.') + '</span></label>' +
       '<label class="chk"><input type="radio" name="v-rcpt" value="no"><span>I do <b>not</b> have it.</span></label></fieldset>' +
-      '<div id="rcpt-no" hidden><div class="alert crit">' + ic("lock") + '<span><b>You cannot record this step without the sample.</b> ' + (isTeam(sp.custodian) ? 'Find it with the ' + teamName + (selfGave ? '' : ' (last signed by ' + holder + ')') + '.' : 'Ask ' + holder + ' to hand it over to you.') + ' If it cannot be found, report it under <b>Close sample → Lost</b>.</span></div></div>' : '') +
+      '<div id="rcpt-no" hidden><div class="alert crit">' + ic("lock") + '<span><b>You cannot record this step without the sample.</b> ' + (selfGave ? 'Check where you left it first.' : isTeam(sp.custodian) ? (inTeam ? 'Check with ' + holder + ', who handed it to your team, and with your colleagues first.' : 'Check with ' + holder + ' and the ' + teamName + ' first.') : 'Ask ' + holder + ' to hand it over to you first.') + ' If it is still missing, sign a <b>not-received report</b> below. Step ' + step.n + ' stays unsigned, QC / QA is alerted at once, and release is blocked until they investigate.</span></div>' +
+        '<label class="fld full" style="margin-top:14px"><span>What did you check? <span class="req">*</span></span><textarea class="inp" id="v-missing" placeholder="Where you looked and who you asked, for example: not in the dispatch fridge; the Lab Technicians cannot find it"></textarea><small>At least 20 characters. It is signed and sealed into the custody log, the audit trail and the report.</small></label></div>' : '') +
+    '<div id="step-main">' +
     (fields.length ? rsec("flask", "Sample data", "Readings and details captured at this step", '<div class="fg">' + fields.map(f => inputFor(f.key === "storage" && stPrev ? Object.assign({}, f, { hint: "Carried from step " + stPrev.step + " (" + stPrev.stepName + "). Change it only if the sample was moved to another condition." }) : f, defaults[f.key])).join("") + '</div><div id="temp-warn"></div>' +
       (stPrev && fields.some(f => f.key === "storage") ? '<div id="stor-chg" data-from="' + esc(c.storage) + '" hidden><div id="stor-msg"></div><label class="fld full"><span>Reason for the storage change <span class="req">*</span></span><textarea class="inp" id="v-storreason" placeholder="Why was the storage condition changed, and on whose instruction?"></textarea><small>At least 10 characters. It is signed with this step and shown in the custody log and the report.</small></label></div>' : '') +
       (c.volume !== undefined && fields.some(f => f.key === "volume") ? '<div id="vol-chg" data-from="' + esc(c.volume) + '" hidden><div id="vol-msg"></div><label class="fld full"><span>Reason for the higher volume <span class="req">*</span></span><textarea class="inp" id="v-volreason" placeholder="For example: cells resuspended in freezing medium"></textarea><small>At least 10 characters. It is signed with this step and shown in the custody log and the report.</small></label></div>' : ''))
@@ -586,7 +600,7 @@ function stepView(sp) {
         : '<div class="fld"><span>' + (step.n === 8 ? 'Send the record for release to' : 'Hand over to') + '</span><div class="inp ro">' + person("team:" + nxTeam, urole("team:" + nxTeam)) + '</div><small>' + (step.n === 8 ? 'The sample stays here with the Site Receivers. QC / QA reviews the record and releases the report (step 9).' : step.n === 7 ? 'The Site Receivers at the site you deliver to record step 8 (' + esc(STEPS[7].name) + ').' : 'Anyone in the ' + esc(TEAM_LABEL[nxTeam]) + ' team can pick it up for step ' + (step.n + 1) + ' (' + esc(STEPS[step.n].name) + ').') + '</small></div>') +
       '<div id="rem-wrap" class="full" hidden>' + inputFor(Object.assign({}, fieldDef("remarks"), { label: "Deviation remark", required: true, hint: "Describe the temperature deviation (at least 10 characters)" }), "") + '</div>' + '</div>' +
       (() => { const sc = S.scans.find(x => x.id === sp.id && x.ok && Date.now() - Date.parse(x.at) < 10 * 60000); return '<label class="chk"><input type="checkbox" id="v-labelcheck"' + (sc ? ' checked' : '') + '><span>I scanned or read the label and it matches <b class="mono">' + esc(sp.id) + '</b>.' + (sc ? ' <span class="faint">Ticked because you scanned this label ' + esc(ago(sc.at)) + '.</span>' : '') + '</span></label>'; })()) +
-    rsec("pen", "Electronic signature", "21 CFR Part 11 signature for step " + step.n, signBlock(step.meaning));
+    '</div>' + rsec("pen", "Electronic signature", "21 CFR Part 11 signature for step " + step.n, signBlock(step.meaning));
   const nx = STEPS[step.n];
   const aside = '<section class="card"><div class="ch tkh ach"><span class="hi">' + ic("vial") + '</span><h2>Sample now</h2><span class="sub">Before this step</span></div><div class="props cond flat">' +
     fprop("user", "Custodian", person(sp.custodian, urole(sp.custodian, sp))) + fprop("pin", "Location", esc(sp.location || "—")) +
@@ -608,7 +622,15 @@ function bindStep(spId) {
   const step0 = nextStep(S.specimens.get(spId)), fields = step0.fields.map(fieldDef);
   prefixCaret($("#v-batchLot"));
   const tw = () => { const st = $("#v-storage"), tp = $("#v-temp"); if (!st || !tp) return; const bad = tp.value !== "" && st.value && !tempInRange(st.value, tp.value); const r = storageRange(st.value); { const rw = $("#rem-wrap"); if (rw) rw.hidden = !bad; } $("#temp-warn").innerHTML = bad ? '<div class="alert crit">' + ic("therm") + '<span><b>Out of range.</b> ' + esc(tp.value) + ' °C is outside ' + r.min + ' to ' + r.max + ' °C for ' + esc(st.value) + '. Describe it in Deviation remark below (at least 10 characters); the entry will be flagged.</span></div>' : ""; };
-  document.querySelectorAll('input[name="v-rcpt"]').forEach(r => r.addEventListener("change", () => { const no = r.value === "no" && r.checked, box = $("#rcpt-no"), sv = $("#dsave"); if (box) box.hidden = !no; if (sv) sv.disabled = no; }));
+  /* "I do not have it" swaps the step form for a signed not-received report: same signature, different meaning. */
+  const saveLbl = save.innerHTML, meaningDd = document.querySelectorAll("#dform .sign dd")[1], meaning0 = meaningDd ? meaningDd.textContent : "";
+  const note = document.querySelector("#regpage .nextnote span"), note0 = note ? note.textContent : "";
+  document.querySelectorAll('input[name="v-rcpt"]').forEach(r => r.addEventListener("change", () => { const no = $('input[name="v-rcpt"][value="no"]').checked, box = $("#rcpt-no"), main = $("#step-main");
+    if (box) box.hidden = !no; if (main) main.hidden = no; formErr([]);
+    save.innerHTML = no ? ic("alert") + "Sign not-received report" : saveLbl;
+    if (meaningDd) meaningDd.textContent = no ? "Not received reported by" : meaning0;
+    if (note) note.textContent = no ? "After you sign this report, step " + step0.n + " stays open. QC / QA must investigate the missing sample, and release is blocked until they do." : note0;
+    if (no && $("#v-missing")) $("#v-missing").focus(); }));
   ["#v-storage", "#v-temp"].forEach(s => { const el = $(s); if (el) el.addEventListener("input", tw); });
   const sw = () => { const st = $("#v-storage"), box = $("#stor-chg"); if (!st || !box) return; const from = box.dataset.from, to = st.value, ch = !!to && to !== from; box.hidden = !ch; if (!ch) return;
     $("#stor-msg").innerHTML = isWarming(from, to) ? '<div class="alert crit">' + ic("snow") + '<span><b>Warmer than before.</b> This sample is stored ' + esc(from) + '. Moving it to ' + esc(to) + ' means it is no longer kept frozen. Give the reason below. The step will raise a critical exception, and QC / QA must investigate before the report can be released.</span></div>'
@@ -623,8 +645,17 @@ function bindStep(spId) {
     const notHolder = sp.custodian && sp.custodian !== S.me.id && step.n !== 9;
     const rc = $('input[name="v-rcpt"]:checked');
     if (notHolder && !rc) errs.push("Confirm you have the sample.");
-    const giverName = uname(isTeam(sp.custodian) ? ((sp.events.filter(e => e.type === "STEP").pop() || {}).by) : sp.custodian);
-    if (notHolder && rc && rc.value === "no") { formErr(["You cannot record step " + step.n + " without the sample. " + (isTeam(sp.custodian) ? "Find it with the " + uname(sp.custodian) + ", or report it lost." : "Ask " + giverName + " to hand it over, or report it lost.")]); return; }
+    if (notHolder && rc && rc.value === "no") {
+      const what = $("#v-missing") ? $("#v-missing").value.trim() : "", me = [];
+      if (what.length < 20) me.push("Say what you checked and who you asked (at least 20 characters).");
+      const pe0 = pinError(); if (pe0) me.push(pe0);
+      formErr(me); if (me.length) return;
+      const lastSigned = sp.events.filter(e => e.type === "STEP").pop();
+      const rep = await commit(sp, { type: "MISSING", step: step.n, stepName: step.name, at: new Date().toISOString(), by: S.me.id, from: lastSigned ? lastSigned.by : sp.custodian, to: sp.custodian,
+        location: lastSigned ? lastSigned.location : (sp.location || ""), meaning: "Not received reported by", values: {}, remarks: "", reason: what });
+      if (rep) { toast("Not-received report signed for " + sp.id + ". QC / QA has a critical custody exception to investigate."); location.replace("#id-" + sp.id); }
+      return;
+    }
     fields.forEach(f => {
       let v = $("#v-" + f.key).value.trim();
       if (f.required && v === "") { errs.push(f.label + " is required."); return; } if (v === "") return;

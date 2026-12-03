@@ -10,7 +10,11 @@ const MEANING_FIX = { "Correction approved by": "Corrected by", "Investigation a
 const meaningOf = e => MEANING_FIX[e.meaning] || e.meaning;
 /* A custody gap: the signer said they did not receive the sample, or (older records) the holder does not match. */
 const isGap = (e, prev) => !!e && e.type === "STEP" && (e.received === false || (!!prev && prev.to !== e.from));
-function gapStepOf(sp) { let prev = null; for (const e of sp.events) { if (e.type !== "STEP") continue; if (isGap(e, prev)) return e.step; prev = e; } return null; }
+function gapStepOf(sp) { let prev = null; for (const e of sp.events) { if (e.type !== "STEP") continue; if (isGap(e, prev)) return e.step; prev = e; }
+  /* A "not received" report marks its step until that step is finally signed with the sample in hand. */
+  const miss = sp.events.filter(e => e.type === "MISSING").pop();
+  return miss && !sp.events.some(e => e.type === "STEP" && e.step === miss.step) ? miss.step : null; }
+const missingOf = (sp, f) => f && /^MISSING-/.test(f.key || "") ? (sp.events || []).find(e => "MISSING-" + e.seq === f.key) || null : null;
 /* Hours a step was signed after its time limit, measured from the previous step's signature. */
 function lateHours(e, all) {
   if (!e || e.type !== "STEP" || e.step < 2) return 0;
@@ -52,6 +56,7 @@ function resolvedEntries() {
 }
 const entryTitle = e => e.type === "CORRECTION" ? "Correction · " + fieldDef(Object.keys(e.values || {})[0] || "sampleType").label
   : e.type === "VOID" ? "Sample voided" : e.type === "CLOSE" ? "Sample closed · " + closeLabel(e)
+  : e.type === "MISSING" ? "Not received · step " + e.step + " (" + e.stepName + ")"
   : e.type === "INVESTIGATION" ? "Investigation · " + (FLAGNAME[e.flagCode] || "Exception") : e.type === "REVIEW" ? "QA review · " + e.outcome : e.stepName;
 const entrySummary = e => {
   if (e.type === "CORRECTION") { const k = Object.keys(e.values || {})[0]; return idShown(k, (e.old || {})[k]) + " → " + idShown(k, (e.values || {})[k]) + ". " + (e.reason || ""); }
@@ -74,8 +79,9 @@ function investigationDenied(sp, ev) {
   if (!canCorrect()) return "Investigations need a QC / QA Reviewer or Administrator.";
   const f = flagsFor(sp, Date.now()).find(x => x.key === ev.flagKey);
   if (!f) return "This exception is already resolved or no longer open.";
-  const st = (sp.events || []).find(x => x.type === "STEP" && x.step === f.step);
-  if (f.code !== "REVIEW" && st && st.by === S.me.id) return "You signed the step that raised this exception. A different QC / QA Reviewer or Administrator must investigate it.";
+  const st = (sp.events || []).find(x => x.type === "STEP" && x.step === f.step), miss = missingOf(sp, f);
+  if (miss && (miss.by === S.me.id || miss.from === S.me.id)) return "You are part of this missing handover. A different QC / QA Reviewer or Administrator must investigate it.";
+  if (!miss && f.code !== "REVIEW" && st && st.by === S.me.id) return "You signed the step that raised this exception. A different QC / QA Reviewer or Administrator must investigate it.";
   if (f.code === "REVIEW") { const r = (sp.events || []).find(x => x.type === "REVIEW" && "REVIEW-" + x.reviewOf === f.key); if (r && r.by === S.me.id) return "You recorded the review that raised this exception. A different QC / QA Reviewer or Administrator must investigate it.";
     const t = r && (sp.events || []).find(x => x.seq === r.reviewOf); if (t && t.by === S.me.id) return "You made the entry that was not approved. A different QC / QA Reviewer or Administrator must investigate it."; }
   return "";
@@ -155,6 +161,9 @@ function sampleNowCard(sp, sub) {
     fprop("layers", "Last signed", last ? 'Step ' + last.step + ' · ' + esc(last.stepName) : "—") + fprop("therm", "Condition", c.temp !== undefined ? '<span class="num">' + esc(c.temp) + ' °C</span> · ' + esc(c.storage || "") : "—") + '</div></section>';
 }
 function flagEvidence(sp, f) {
+  const miss = missingOf(sp, f);
+  if (miss) { const hand = sp.events.filter(x => x.type === "STEP" && x.step < miss.step).pop();
+    return '<b>' + esc(uname(miss.by)) + '</b> (' + esc(urole(miss.by)) + ') reported on ' + esc(fmtDT(miss.at)) + ' that the sample was not received for step ' + miss.step + ' (' + esc(miss.stepName) + ').' + (hand ? ' It was last signed for by <b>' + esc(uname(hand.by)) + '</b> at step ' + hand.step + ' (' + esc(hand.stepName) + '), who handed it to the ' + esc(uname(hand.to)) + '.' : '') + ' What was checked: “' + esc(miss.reason) + '”'; }
   const st = sp.events.find(x => x.type === "STEP" && x.step === f.step);
   if (f.code === "CUSTODY" && st) { const prev = sp.events.filter(x => x.type === "STEP" && x.step < f.step).pop();
     return 'Step ' + f.step + ' (' + esc(st.stepName) + ') was signed by <b>' + esc(uname(st.by)) + '</b> on ' + esc(fmtDT(st.at)) + ', but the sample was last handed to <b>' + esc(uname(prev ? prev.to : null)) + '</b>.' + (st.remarks ? ' Remark at signing: “' + esc(st.remarks) + '”' : ''); }
@@ -317,7 +326,7 @@ function reportHtml(sp) {
       '<div class="rp-codes">' + qrSvg(sp.id) + '<svg data-barcode="' + esc(sp.id) + '"></svg></div></section>' +
     '<h2>1. Chain of custody</h2><table class="rp-t"><thead><tr><th class="n">Step</th><th>Activity and e-signature</th><th>Date and time (IST)</th><th>Custody handover and location</th><th>Condition</th><th>Seal</th></tr></thead><tbody>' + stepRows + '</tbody></table>' +
     (sp.stage < 9 && !cz ? '<p class="rp-note">' + (sp.stage === 8 ? 'Step 9 is not yet signed.' : 'Steps ' + (sp.stage + 1) + ' to 9 are not yet signed.') + '</p>' : cz ? '<p class="rp-note">' + (cz.type === "VOID" ? 'Voided' : 'Closed') + ' after step ' + sp.stage + ' on ' + esc(fmtDT(cz.at)) + '. No further steps can be recorded.</p>' : '') +
-    '<h2>2. Corrections, investigations, reviews and closures</h2>' + (other.length ? '<table class="rp-t"><thead><tr><th class="n">Entry</th><th>Type</th><th>Details</th><th>Signed by</th><th>Date and time (IST)</th><th>Seal</th></tr></thead><tbody>' + otherRows + '</tbody></table>' : '<p class="rp-note">None recorded.</p>') +
+    '<h2>2. Not-received reports, corrections, investigations, reviews and closures</h2>' + (other.length ? '<table class="rp-t"><thead><tr><th class="n">Entry</th><th>Type</th><th>Details</th><th>Signed by</th><th>Date and time (IST)</th><th>Seal</th></tr></thead><tbody>' + otherRows + '</tbody></table>' : '<p class="rp-note">None recorded.</p>') +
     '<h2>3. Record integrity</h2><div class="rp-int' + (chain.ok ? '' : ' bad') + '"><b>' + (chain.ok ? 'All ' + sp.events.length + ' signed entries verified against their SHA-256 seals.' : 'Seal broken at entry #' + chain.brokenAt + '. This record was changed after signing and must not be relied on.') + '</b>' +
       '<span>Checked ' + esc(fmtDT(now)) + '. Each entry is sealed with the hash of the entry before it, so any later change breaks every seal after it (21 CFR 11.10(e)).</span>' +
       '<span class="m">First seal ' + esc(sp.events[0].hash) + '</span><span class="m">Latest seal ' + esc(sp.events[sp.events.length - 1].hash) + '</span></div>' +

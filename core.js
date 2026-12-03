@@ -208,6 +208,11 @@
       if (e.type === "STEP" && (e.received === false || (prevTo && e.from !== prevTo))) {
         add({ code: "CUSTODY", sev: "critical", key: "CUSTODY-" + e.step, step: e.step, at: e.at, text: "Step " + e.step + " (" + STEPS[e.step - 1].name + ") signed without receiving the sample from its holder" });
       }
+      /* A signed "not received" report: the next person could not find the sample, so the step stays unsigned
+         and the missing handover becomes a critical exception for QC / QA. */
+      if (e.type === "MISSING") {
+        add({ code: "CUSTODY", sev: "critical", key: "MISSING-" + e.seq, step: e.step, at: e.at, text: "Sample not received for step " + e.step + " (" + STEPS[e.step - 1].name + ")" });
+      }
       if (e.type === "STEP" && e.values && e.values.temp !== undefined && !tempInRange(e.values.storage, e.values.temp)) {
         add({ code: "TEMP", sev: "warning", key: "TEMP-" + e.step, step: e.step, at: e.at, text: e.values.temp + " °C at step " + e.step + " (" + STEPS[e.step - 1].name + ")" });
       }
@@ -320,11 +325,20 @@
       if (ev.values.storage && ev.step >= 3) { ev.values.storage = "Frozen −80 °C"; ev.values.temp = [-79.2, -78.1, -77.4, -78.8, -79.6, -78.3, -77.9][ev.step % 7]; }
       if (ev.step === 6) { ev.values.temp = -52.4; ev.remarks = "Dry-ice top-up delayed 3 h at transit hub. Deviation DEV-2026-0118 raised."; }
     });
-    // Scenario 2: custody gap (step 5 done by someone who never received the sample)
-    reseal(take(6), ev => {
-      if (ev.step === 4) ev.to = "team:courier";
-      if (ev.step === 5) { ev.from = "U10"; ev.by = "U10"; ev.remarks = "Sample found on bench B-04; transfer from previous holder not recorded."; }
-    });
+    // Scenario 2: custody gap. The Lab Technicians signed step 5 and handed the sample to the Couriers, but the
+    // courier who came to collect it for step 6 could not find it and signed a "not received" report instead.
+    {
+      const sp = take(6), s6 = sp.events.find(e => e.step === 6);
+      sp.events = sp.events.filter(e => e.type === "STEP" && e.step <= 5);
+      reseal(sp, ev => { if (ev.step === 5) ev.by = "U10"; });
+      const s5 = sp.events[sp.events.length - 1];
+      sp.events.push(sealEvent(sp.events, {
+        type: "MISSING", step: 6, stepName: STEPS[5].name, at: s6.at, by: s6.by, from: s5.by, to: s5.to,
+        location: s5.location, meaning: "Not received reported by", values: {}, remarks: "",
+        reason: "Not in the dispatch fridge or on the hand-over shelf at Bhosari Central Laboratory. The Lab Technicians say it was handed over but cannot find it.", account: null
+      }));
+      sp.stage = 5; sp.custodian = s5.to; sp.updatedAt = s6.at;
+    }
     // Scenario 3: audited correction of a locked field (lot number typo)
     const sc = take(5);
     const wrongLot = sc.events.find(e => e.step === 3).values.batchLot;
