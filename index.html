@@ -1288,12 +1288,103 @@ table.cfgf .capt .cm, table.cfgf .optx { white-space: normal; overflow: visible;
   table.cfgu td:nth-child(2) { justify-self: end; font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
   table.cfgu td:nth-child(3) { grid-column: 1 / -1; font-size: 12.5px; color: var(--muted); }
   table.cfgu td.u-site { display: none; }
-  /* Editable field and change-log tables stay as tables: swipe sideways inside the card */
-  .tw:has(> table.cfgf), .tw:has(> table.cfgh) { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+  /* Data fields: one block per field (number and label on top, how it is captured, then required and options) */
+  .tw > table.cfgf { min-width: 0; }
+  table.cfgf { table-layout: auto; }
+  table.cfgf colgroup, table.cfgf thead { display: none; }
+  table.cfgf, table.cfgf tbody { display: block; width: 100%; }
+  table.cfgf tr { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px 10px; padding: 14px; border-bottom: 1px solid var(--line); align-items: center; }
+  table.cfgf td { display: block; padding: 0 !important; border: 0 !important; min-width: 0; width: auto !important; text-align: left !important; }
+  table.cfgf td:nth-child(n+3) { grid-column: 2; }
+  table.cfgf td:nth-child(4), table.cfgf td:nth-child(5) { display: flex; align-items: center; gap: 10px; }
+  table.cfgf td:nth-child(4)::before { content: "Required"; font-size: 12px; font-weight: 600; color: var(--muted); width: 64px; flex: none; }
+  table.cfgf td:nth-child(5)::before { content: "Options"; font-size: 12px; font-weight: 600; color: var(--muted); width: 64px; flex: none; }
+  table.cfgf td:nth-child(5) .inp, table.cfgf td:nth-child(5) .optx { flex: 1; min-width: 0; }
+  /* Change log stays a table: swipe sideways inside the card */
+  .tw:has(> table.cfgh) { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
 }
 @media (max-width: 560px) {
+  /* Home: the short exceptions list stacks (issue on top, sample and severity below) */
+  .tw > table.exc.compact { min-width: 0; }
+  table.exc.compact thead { display: none; }
+  table.exc.compact, table.exc.compact tbody { display: block; width: 100%; }
+  table.exc.compact tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  table.exc.compact tr:last-child { border-bottom: 0; }
+  table.exc.compact td { display: block; padding: 0 !important; border: 0 !important; width: auto !important; max-width: none !important; min-width: 0; background: none; }
+  table.exc.compact td.sev { grid-column: 1 / -1; padding-left: 10px !important; }
+  table.exc.compact td.sev::before { top: 2px; bottom: 2px; }
+  table.exc.compact td.idcell { grid-column: 1; }
+  table.exc.compact td:nth-child(3) { grid-column: 2; justify-self: end; }
+  table.exc.compact td.hide-md { display: none; }
+  /* Labels: one label per row that never exceeds the screen width */
+  .labels { grid-template-columns: minmax(0, 1fr); padding: 12px; gap: 12px; }
+  /* Home: card labels and the short exceptions list wrap instead of being cut short */
+  .kl, .kx, .ks { white-space: normal; overflow: visible; text-overflow: clip; }
+  table.compact td.sev b, table.compact td.sev .sevt { white-space: normal; overflow: visible; text-overflow: clip; }
   .lsteps { display: none; }
   .top .ws-name { font-size: 15px; }
+}
+/* ---------- Sign-in on phones, landscape phones and portrait tablets (Dec 2026) ----------
+   The desktop sign-in fits one screen. On narrow or short screens it scrolls instead of clipping,
+   the intro shrinks to the brand and headline, and the sign-in card comes first into view. */
+@media (max-width: 900px), (max-height: 560px) {
+  .login { height: auto; min-height: 100vh; min-height: 100dvh; overflow-x: hidden; overflow-y: visible; align-content: start; align-items: start; grid-template-columns: minmax(0, 1fr); gap: 22px;
+    padding: max(20px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(28px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+  .lwaves { position: fixed; }
+  .lart { gap: 14px; max-height: none; max-width: none; }
+  .lsteps, .lpill { display: none; }
+  .lform { place-items: start center; }
+  .lcard { width: min(520px, 100%); max-height: none; gap: 14px; padding: 24px 22px; border-radius: 22px; }
+  .lhead h2 { font-size: 24px; } .lhead p { font-size: 14.5px; }
+  .lsso { height: 48px; font-size: 15px; } .lgo { height: 52px; font-size: 16.5px; }
+  .lcard .inp { height: 46px; font-size: 16px; } .lcard .fld > span { font-size: 14px; } .lcard .fld small { font-size: 13px; }
+  .lenv { font-size: 12px; } .lnote { font-size: 13px; } .lcard .or { font-size: 13px; }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  .lart { container-type: normal; width: min(520px, 100%); justify-self: center; }
+}
+/* Portrait tablets: brand, headline and intro above the card, on the same left edge */
+@media (min-width: 561px) and (max-width: 900px) and (min-height: 561px) {
+  .login { padding-top: 56px; gap: 32px; }
+  .lart h1 { font-size: 44px; }
+  .lart h1 > span { white-space: normal; }
+  .lintro { font-size: 16px; }
+}
+/* Short phones (iPhone SE size): brand row only, so the Sign in button is on the first screen */
+@media (max-width: 560px) and (max-height: 700px) {
+  .lart h1 { display: none; }
+  .login { gap: 16px; }
+}
+/* Phones: brand and a two-line headline only */
+@media (max-width: 560px) {
+  .lbmark { width: 52px; height: 52px; border-radius: 14px; }
+  .lbmark .logo svg { width: 28px; height: 28px; }
+  .lbrand { gap: 14px; } .lbrand > div { padding-left: 14px; }
+  .lbname { font-size: 24px; } .lbtag { font-size: 12.5px; }
+  .lart h1 { font-size: clamp(25px, 8vw, 34px); }
+  .lart h1 > span { white-space: normal; }
+  .lintro { display: none; }
+}
+/* Landscape phones: only the brand row above the card */
+@media (max-height: 560px) {
+  .login { gap: 14px; padding-top: 14px; }
+  .lart h1, .lintro { display: none; }
+  .lbmark { width: 44px; height: 44px; border-radius: 12px; }
+  .lbmark .logo svg { width: 24px; height: 24px; }
+  .lbname { font-size: 22px; } .lbtag { font-size: 12.5px; }
+  .lart { justify-items: center; }
+}
+/* Landscape phones: brand on the left, a compact sign-in card on the right, all on one screen */
+@media (max-height: 560px) and (min-width: 600px) {
+  .login { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); align-items: center; align-content: center; gap: 24px; padding-block: 10px; }
+  .lart { justify-self: start; width: auto; justify-items: start; }
+  .lart h1 { display: grid; font-size: clamp(22px, 3.6vw, 32px); }
+  .lart h1 > span { white-space: normal; }
+  .lcard { gap: 8px; padding: 14px 18px; border-radius: 18px; }
+  .lenv, .lhead p, .lnote, .lcard .fld small { display: none; }
+  .lhead h2 { font-size: 20px; }
+  .lsso { height: 38px; font-size: 14px; } .lgo { height: 42px; font-size: 15px; }
+  .lcard .inp { height: 38px; font-size: 15px; } .lcard .fld > span { font-size: 13px; }
 }
 </style>
 

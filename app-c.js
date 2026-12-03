@@ -113,7 +113,7 @@ function qaEntry(e, all) {
 function fitReport() {
   const st = document.querySelector(".rp-stage"), sh = st && st.querySelector(".rp-sheet"); if (!sh) return;
   sh.style.zoom = ""; const cs = getComputedStyle(st), room = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2, w = sh.offsetWidth;
-  if (w > room && room > 0) sh.style.zoom = String(Math.max(0.35, room / w));
+  if (w > room && room > 0) sh.style.zoom = String(Math.max(0.3, room / w));
 }
 function auditQaRow(x) {
   const e = x.e, inv = e.type === "INVESTIGATION", rej = !inv && e.outcome !== "Approved";
