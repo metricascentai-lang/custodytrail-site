@@ -109,6 +109,12 @@ function qaEntry(e, all) {
     '<div class="rem">' + ic("info") + '<span><b>' + (inv ? "Summary" : "Comment") + '</b>' + esc(e.reason) + '</span></div>' +
     '<div class="sig"><span class="ok"><i class="okc">' + ic("check") + '</i>E-signature verified</span><span class="hs">' + ic("link") + '<span class="seal mono" title="' + esc(e.hash) + '">' + esc(e.hash.slice(0, 20)) + '…</span></span></div></div></div>';
 }
+/* Custody report preview: the A4 sheet keeps its print size and is zoomed down to fit narrow screens, so it reads as the real page. */
+function fitReport() {
+  const st = document.querySelector(".rp-stage"), sh = st && st.querySelector(".rp-sheet"); if (!sh) return;
+  sh.style.zoom = ""; const cs = getComputedStyle(st), room = st.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2, w = sh.offsetWidth;
+  if (w > room && room > 0) sh.style.zoom = String(Math.max(0.35, room / w));
+}
 function auditQaRow(x) {
   const e = x.e, inv = e.type === "INVESTIGATION", rej = !inv && e.outcome !== "Approved";
   return '<tr class="rowlink" data-open="' + x.s.id + '"><td class="a-time"><b>' + esc(new Date(e.at).toLocaleTimeString("en-GB", { timeZone: TZ, hour: "2-digit", minute: "2-digit", hour12: false })) + '</b><span>IST</span></td>' +

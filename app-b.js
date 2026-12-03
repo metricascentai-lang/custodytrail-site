@@ -368,6 +368,7 @@ function onClick(e) {
   if (a === "report-download") return downloadReport(t.dataset.id);
   if (a === "ltype") { S.labelType = t.dataset.v; return render(); }
   if (a === "queue") { S.f = { q: "", status: "mine", stage: "all", type: "all" }; S.page = 0; return go("registry"); }
+  if (a === "tmore") { const m = $("#tmsheet"), bk = $(".tmback"), b = $(".tmore"); if (m) { m.hidden = !m.hidden; bk.hidden = m.hidden; b.setAttribute("aria-expanded", String(!m.hidden)); } return; }
   if (a === "menu") { const m = $("#umenu"); if (m) { m.hidden = !m.hidden; t.setAttribute("aria-expanded", String(!m.hidden)); } return; }
   if (a === "signout") { S.me = null; try { sessionStorage.removeItem("ils-signed-in"); } catch (e) {} resetSession(); render(); }
   else if (a === "register") openRegister();
@@ -889,6 +890,7 @@ async function boot() {
   let tabUser = null; try { tabUser = sessionStorage.getItem("ils-signed-in"); } catch (e) {}
   if (tabUser === "1") tabUser = lsGet("ils-persona"); /* tabs signed in before this change */
   if (tabUser && UMAP[tabUser]) S.me = UMAP[tabUser];
+  let fitT; window.addEventListener("resize", () => { clearTimeout(fitT); fitT = setTimeout(fitReport, 80); });
   window.addEventListener("hashchange", () => { closeDrawer(); render(); window.scrollTo(0, 0); });
   document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && S.me) { e.preventDefault(); const s = $("#gsearch"); if (s) s.focus(); } });
   setInterval(() => { const c = $("#clock"); if (c) c.innerHTML = clockHtml(); }, 30000);

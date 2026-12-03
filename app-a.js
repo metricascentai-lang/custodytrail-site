@@ -18,6 +18,7 @@ const P = {
   alert: '<path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/>',
   shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
   tag: '<path d="M20.6 13.4L13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  more: '<circle cx="5" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.7" fill="currentColor" stroke="none"/>',
   sliders: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
@@ -216,12 +217,12 @@ function render() {
   const crumbs = '<div class="crumbs"><a href="#overview" title="Go to Overview">' + APP + '</a>' + ic("chev") + (r.view === "detail" ? '<a href="#registry">Sample registry</a>' + ic("chev") + '<b class="mono">' + esc(r.id) + '</b>' : r.view === "register" ? '<a href="#registry">Sample registry</a>' + ic("chev") + '<b>Register sample</b>' : r.view === "step" || r.view === "correct" || r.view === "void" || r.view === "close" || r.view === "report" ? '<a href="#registry">Sample registry</a>' + ic("chev") + '<a class="mono" href="#id-' + esc(r.id) + '">' + esc(r.id) + '</a>' + ic("chev") + '<b>' + (r.view === "step" ? "Record step" : r.view === "void" ? "Void sample" : r.view === "close" ? "Close sample" : r.view === "report" ? "Custody report" : "Correct field") + '</b>' : r.view === "investigate" || r.view === "review" ? '<a href="#exceptions">Exceptions</a>' + ic("chev") + '<a class="mono" href="#id-' + esc(r.id) + '">' + esc(r.id) + '</a>' + ic("chev") + '<b>' + (r.view === "review" ? "QA review" : "Investigate") + '</b>' : '<b>' + esc(VIEWNAME[r.view]) + '</b>') + '</div>';
   root.innerHTML = '<div class="shell">' + sideView(active, excN, activeN) + '<div class="main"><header class="top">' +
     '<a class="brandlock show-sm" href="#overview" aria-label="' + APP + ' home">' + logoMark() + '<span class="ws-name">' + APP + '</span></a>' + crumbs +
-    '<label class="search">' + ic("search") + '<input id="gsearch" placeholder="Find a COI ID or scan a label" autocomplete="off" spellcheck="false" aria-label="Find a COI ID"><kbd>/</kbd></label>' +
+    '<label class="search">' + ic("search") + '<input id="gsearch" placeholder="' + (window.matchMedia && matchMedia("(max-width: 560px)").matches ? "Search" : "Find a COI ID or scan a label") + '" autocomplete="off" spellcheck="false" aria-label="Find a COI ID"><kbd>/</kbd></label>' +
     '<div class="clock" id="clock">' + clockHtml() + '</div>' +
     '<button class="iconbtn" data-go="exceptions" title="' + excN + ' open exception' + (excN === 1 ? '' : 's') + (fullAccess() ? '' : ' needing your action') + '" aria-label="Open exceptions">' + ic("bell") + (excN ? '<span class="pip">' + excN + '</span>' : '') + '</button>' +
     '<button class="iconbtn show-sm" data-act="signout" title="Sign out" aria-label="Sign out">' + ic("out") + '</button>' +
     '</header><main class="page">' + bodyFor(r, sp) + '</main></div></div>' + tabbar(active, excN);
-  bindCommon(); bindView(r);
+  bindCommon(); bindView(r); fitReport();
   if (focusId) { const el = document.getElementById(focusId); if (el && el.tagName === "INPUT") { el.focus(); try { el.setSelectionRange(caret, caret); } catch (e) {} } }
   if (y) window.scrollTo(0, y);
 }
@@ -231,7 +232,14 @@ function sideView(active, excN, activeN) {
 }
 function tabbar(active, excN) {
   const items = [["overview", "Home", "home"], ["registry", "Samples", "vial"], ["scan", "Scan", "scan"], ["exceptions", "Alerts", "alert"], ["audit", "Audit", "shield"]];
-  return '<nav class="tabbar">' + items.map(x => '<a href="#' + x[0] + '" class="' + (x[0] === active ? "on" : "") + '">' + ic(x[2]) + x[1] + (x[0] === "exceptions" && excN ? '<span class="pip">' + excN + '</span>' : '') + '</a>').join("") + '</nav>';
+  const more = [["labels", "Labels", "tag"]].concat(canSeeConfig() ? [["config", "Configuration", "sliders"]] : []);
+  const moreOn = more.some(x => x[0] === active);
+  /* phones: the fifth slot opens a sheet with the Setup pages and the signed-in user, which the hidden side menu shows on larger screens */
+  return '<nav class="tabbar">' + items.map(x => '<a href="#' + x[0] + '" class="' + (x[0] === active ? "on" : "") + '">' + ic(x[2]) + x[1] + (x[0] === "exceptions" && excN ? '<span class="pip">' + excN + '</span>' : '') + '</a>').join("") +
+    '<button type="button" class="tmore' + (moreOn ? " on" : "") + '" data-act="tmore" aria-expanded="false" aria-controls="tmsheet">' + ic("more") + 'More</button></nav>' +
+    '<div class="tmback" data-act="tmore" hidden></div><div class="tmsheet" id="tmsheet" role="menu" hidden><div class="tmme">' + av(S.me.id, "lg") + '<span><b>' + esc(S.me.name) + '</b><span>' + esc(ROLES[S.me.role].label) + '</span></span></div>' +
+    more.map(x => '<a role="menuitem" href="#' + x[0] + '" class="' + (x[0] === active ? "on" : "") + '">' + ic(x[2]) + x[1] + '</a>').join("") +
+    '<button type="button" role="menuitem" data-act="signout">' + ic("out") + 'Sign out</button></div>';
 }
 function bodyFor(r, sp) {
   if (!S.loaded) return '<div class="card"><div class="empty"><div class="ill">' + ic("clock") + '</div><h3>' + (S.slow ? "Waiting for the record store" : "Loading sample records") + '</h3><p>' + (S.slow ? "The store is not answering yet. Records appear as soon as the connection returns." : "One moment.") + '</p></div></div>';
