@@ -1386,6 +1386,28 @@ table.cfgf .capt .cm, table.cfgf .optx { white-space: normal; overflow: visible;
   .lsso { height: 38px; font-size: 14px; } .lgo { height: 42px; font-size: 15px; }
   .lcard .inp { height: 38px; font-size: 15px; } .lcard .fld > span { font-size: 13px; }
 }
+/* ---------- Type scale (Dec 2026): one size per kind of text on each device ----------
+   Page title 24px (22px on phones) · card heading 16px · body 13px · meta 12px (12.5px on phones)
+   · inputs 16px on touch screens so phones never zoom into a field. */
+.ph h1, .phx h1, .hello h1, .idhead h1 { font-size: 24px; line-height: 1.2; }
+.ch h2, .ch.wave h2, .ch.tkh h2, .trackcard .ch.tkh h2, .ch.ach h2, .cht h2 { font-size: 16px; line-height: 22px; }
+.person .s, .ks, table.aud .a-time span, .fld small { font-size: 12px; }
+.inp, select.inp, textarea.inp, table.cfgf td .inp { font-size: 13.5px; }
+@media (pointer: coarse) {
+  .inp, select.inp, textarea.inp, table.cfgf td .inp { font-size: 16px; }
+}
+@media (max-width: 900px) {
+  .tabbar a, .tabbar .tmore { font-size: 11.5px; }
+  /* Chain of custody on home: three tiles per row, so the step labels can be read */
+  .cn .st { font-size: 10.5px !important; height: 20px; line-height: 20px; }
+  .cn .nm { font-size: 12.5px !important; letter-spacing: 0 !important; }
+  .cn .rl { font-size: 11.5px !important; }
+}
+@media (max-width: 560px) {
+  .ph h1, .phx h1, .hello h1, .idhead h1 { font-size: 22px; }
+  .person .s, .ks, table.aud .a-time span, .fld small, td.sev .sevt, .stype, table.cfgf .capt .cm, .feed time { font-size: 12.5px; }
+  .datepill, .kvlist .kcap { font-size: 11.5px; }
+}
 </style>
 
 <div id="root"></div>
