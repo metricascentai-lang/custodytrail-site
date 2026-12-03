@@ -681,6 +681,11 @@ table.cfgu td { padding-top: 10px; padding-bottom: 10px; }
   .te .hand { flex-wrap: wrap; }
   .te .hand .loc { flex-basis: 100%; margin-left: 0; padding: 7px 0 0; border-left: 0; border-top: 1px solid var(--line); }
 }
+/* narrow log column (laptops around 1100-1200 px): the two header buttons move under the title instead of running past the card edge */
+@container log (max-width: 560px) {
+  .ch.tkh { flex-wrap: wrap; row-gap: 10px; }
+  .ch.tkh > .r { flex-basis: 100%; margin-left: 0; justify-content: flex-start; }
+}
 @container log (max-width: 520px) {
   .ch.tkh .sub { display: none; }
   .tl { padding-inline: 14px; }
@@ -1204,6 +1209,11 @@ table.cfgh .ov { color: var(--muted); text-decoration: line-through; }
 .lbrand > div { border-left: 2px solid rgba(220,252,202,.55); padding-left: 18px; }
 .brandlock > .ws-name { border-left: 1.5px solid rgba(1,60,52,.35); padding-left: 10px; }
 
+/* Laptops (Dec 2026): issue names, sites and step names wrap onto a second line instead of being cut short with an ellipsis */
+table.exc.full .sevc b, table.exc.full .sevc .sevt, table.exc.full td.cust .n, table.exc.full td.cust .s { white-space: normal; overflow: visible; text-overflow: clip; }
+table.aud td.a-entry, table.aud td.a-by { white-space: normal; }
+table.aud .aen b, table.aud .aen > div > span, table.aud .person .n, table.aud .person .s { white-space: normal; overflow: visible; text-overflow: clip; }
+table.cfgf .capt .cm, table.cfgf .optx { white-space: normal; overflow: visible; text-overflow: clip; }
 /* ---------- All devices (Dec 2026): phone menu sheet, stacked tables, report fit, login on small screens ---------- */
 .tw, .tabs.pills, .typechips { position: relative; } /* keeps visually-hidden labels inside their scroller, so the page never scrolls sideways */
 .tmback[hidden], .tmsheet[hidden] { display: none !important; }
