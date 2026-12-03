@@ -268,7 +268,7 @@ function emptyState() {
 
 /* ---------- login ---------- */
 function loginView() {
-  const groups = Object.keys(ROLES).map(r => '<optgroup label="' + esc(ROLES[r].label) + '">' + USERS.filter(u => u.role === r).map(u => '<option value="' + u.id + '">' + esc(u.name) + ' — ' + esc(siteShort(u.site)) + '</option>').join("") + '</optgroup>').join("");
+  const groups = Object.keys(ROLES).map(r => '<optgroup label="' + esc(ROLES[r].label) + '">' + USERS.filter(u => u.role === r).map(u => '<option value="' + u.id + '">' + esc(u.name) + '</option>').join("") + '</optgroup>').join("");
   const waves = '<svg class="lwaves" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs>' +
     '<linearGradient id="lw1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#DCFCCA" stop-opacity=".0"/><stop offset=".55" stop-color="#DCFCCA" stop-opacity=".30"/><stop offset="1" stop-color="#DCFCCA" stop-opacity=".0"/></linearGradient>' +
     '<linearGradient id="lw2" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#7BE3A6" stop-opacity=".0"/><stop offset=".6" stop-color="#7BE3A6" stop-opacity=".22"/><stop offset="1" stop-color="#7BE3A6" stop-opacity=".05"/></linearGradient>' +
@@ -292,7 +292,7 @@ function loginView() {
       '<div class="lhead"><h2>Sign in to ' + APP + '</h2><p>Choose a demo user to try each role.</p></div>' +
       '<button type="button" class="lsso" data-sso>' + ic("lock") + 'Continue with company SSO</button>' +
       '<div class="or">or use a demo user</div>' +
-      '<label class="fld"><span>User</span><select class="inp" id="login-user">' + groups + '</select></label>' +
+      '<label class="fld"><span>User</span><select class="inp" id="login-user" aria-describedby="login-who">' + groups + '</select><small id="login-who" aria-live="polite"></small></label>' +
       '<label class="fld"><span>PIN</span><input class="inp mono" id="login-pin" type="password" inputmode="numeric" maxlength="8" placeholder="••••" aria-describedby="pin-hint"><small id="pin-hint">Every demo user signs in with PIN ' + DEMO_PIN + '.</small></label>' +
       '<div id="login-err"></div>' +
       '<button class="lgo" type="submit">Sign in' + ic("arrow") + '</button>' +
@@ -302,6 +302,7 @@ function loginView() {
 function bindLogin() {
   if (S.idleNotice) $("#login-err").innerHTML = '<div class="alert info">' + ic("clock") + '<span>You were signed out after ' + S.idleNotice + ' minute' + (S.idleNotice === 1 ? '' : 's') + ' without activity. Sign in again to continue.</span></div>';
   $("[data-sso]").addEventListener("click", () => toast("Company SSO connects in the production build. Use a demo user here."));
+  { const sel = $("#login-user"), who = () => { const u = UMAP[sel.value]; $("#login-who").textContent = u ? ROLES[u.role].label + " · " + siteShort(u.site) : ""; }; sel.addEventListener("change", who); who(); }
   $("#login-form").addEventListener("submit", e => {
     e.preventDefault();
     { const pe = checkPin($("#login-user").value, $("#login-pin").value, "login"); if (pe) { $("#login-pin").value = ""; $("#login-err").innerHTML = '<div class="alert crit">' + ic("alert") + "<span>" + esc(pe) + "</span></div>"; $("#login-pin").focus(); return; } }
